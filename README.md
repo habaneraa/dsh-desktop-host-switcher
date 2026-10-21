@@ -2,7 +2,7 @@
 
 在 Windows DSH Desktop 右上角切换本机与 WSL Host。首次选择 WSL 时自动启动你已经安装的 Linux DSH Web，使用随机端口并自动进入认证页面。
 
-版本：`0.1.1`。已对照本机 `0.2.1-rc.2` 插件参考规范自查，原始容器接口参考 DSH `0.2.0-rc.2`；真实 Desktop / WSL 验收留待用户测试，见 [验证记录](docs/validation.md)和[参考规范自查](docs/reference-audit.md)。
+版本：`0.1.2`。已对照本机 `0.2.1-rc.2` 插件参考规范自查，原始容器接口参考 DSH `0.2.0-rc.2`；真实 Desktop / WSL 验收留待用户测试，见 [验证记录](docs/validation.md)和[参考规范自查](docs/reference-audit.md)。
 
 插件通过 Desktop 官方隔离 webview 加载完整的 WSL Web UI。两边各自保留工作区、会话、配置、账号和主题。它不重新绑定原 Desktop UI 的 Host，不合并两边列表。
 
@@ -17,17 +17,17 @@
 
 ## 安装
 
-将 `dist/dsh-desktop-host-switcher-0.1.1.tgz` 安装到 Desktop profile。PowerShell 示例：
+将 `dist/dsh-desktop-host-switcher-0.1.2.tgz` 安装到 Desktop profile。PowerShell 示例：
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add 'C:\Downloads\dsh-desktop-host-switcher-0.1.1.tgz'
+& $cli plugin --profile desktop add 'C:\Downloads\dsh-desktop-host-switcher-0.1.2.tgz'
 ```
 
 也可以直接使用本开发目录的 WSL UNC 路径：
 
 ```powershell
-& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.1.tgz'
+& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.2.tgz'
 ```
 
 若 Desktop 已经运行，等待当前任务结束，再从托盘退出并重新打开以加载插件。无需安装到 WSL 的 DSH。
@@ -42,6 +42,8 @@ $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\ds
 
 默认不随 Desktop 启动 WSL。插件只管理自己启动的一个实例，不接管其他终端中的 DSH。启动失败不会自动反复重启；页面失败时可以返回本机或重新连接。
 
+停止超时后会强制终止启动进程，并继续等待退出确认；若仍无法确认，保留“正在停止”状态，禁止启动新实例或更改设置，用户可再次停止。
+
 点击窗口关闭按钮若只是隐藏到托盘，Host 会继续运行。从托盘退出 Desktop、停止 Desktop Host 或卸载插件时，所属 WSL 进程才会被清理。
 
 ## 文件预览和本机打开
@@ -55,6 +57,8 @@ WSL 页面使用它自己的文件读取和预览功能。文本、代码、图�
 ## 凭据和生命周期
 
 DSH 原生认证入口由启动进程输出，后端只在内存中持有；打开容器时临时传给前端。状态接口、偏好文件和日志不保存认证 token。容器的 HttpOnly Cookie 由官方隔离 partition 管理。插件不读取模型账号文件。
+
+启动入口严格校验为所属 loopback 地址。检测到主页面离开该 origin（包括服务端重定向）时，插件释放容器；页面内的外部链接交给外部浏览器。Renderer 导航事件是异步通知，这属于页面异常处理，不能保证在外部网络请求发生前拦截。
 
 Windows 的 DSH_HOME 不传给启动命令；Linux 登录环境独立设置的 DSH_HOME 保留。偏好仅保存到当前 Windows profile 的 `dsh-desktop-host-switcher/settings.json`，内容为 `distro`、`user`、`command`。
 

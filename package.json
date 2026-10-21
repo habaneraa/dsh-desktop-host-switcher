@@ -1,6 +1,6 @@
 {
   "name": "dsh-desktop-host-switcher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Switch between the local DSH Desktop and an automatically started WSL DSH Web host",
   "type": "module",
   "main": "src/index.mjs",

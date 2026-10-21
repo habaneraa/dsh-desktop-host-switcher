@@ -1,6 +1,6 @@
 # 本机插件参考规范自查
 
-日期：2026-10-21。修订版本：0.1.1。
+日期：2026-10-21。修订版本：0.1.2。
 
 参考目录：`C:\Users\fanfu\Documents\deepseek-harness\default-workspace\.dsh-plugin-reference`。参考包版本为 `0.2.1-rc.2`。
 
@@ -32,6 +32,22 @@
 本插件不增加模型工具。Host 切换属于视图交互，启动/停止和目标设置是用户对本机运行环境的直接管理，认证入口也仅供所属容器使用；本轮不扩展为 agent 可调用的跨系统执行能力。
 
 启动参数、偏好文件和认证路由保持原有范围。插件不修改 profile 的 package.json / cordis.patch.yml，不复制模型账号，不管理第三方插件，也没有执行安装流程。
+
+## 0.1.2 后续审查与修复
+
+重新对照上述规范与项目规格，并运行既有检查后，补充了以下修复和行为回归测试：
+
+| 问题 | 最小修复 |
+|---|---|
+| 菜单旧状态请求与首次启动并发，客户端复用旧 `idle` 响应，误报未运行且停止观察 | 操作后失效旧状态请求，启动后取得新状态；旧请求完成不清除新请求的合并标记 |
+| 保存设置后，迟到的状态响应恢复旧设置 | 保存成功后同样失效旧请求 |
+| 停止超时只发送 kill 就返回空闲，可能尚未退出就启动下一实例 | 强制终止后继续限时等待 close；未确认则保留所属实例与停止状态，允许重试 |
+| 跨 origin 的服务端重定向只在导航完成后检查 | 同时观察主文档重定向通知并释放容器；子帧事件不误关闭整个页面 |
+| 容器初始化在取得 lease 后抛错，lease 留到组件卸载才释放 | 初始化异常立即释放已取得的资源 |
+
+导航检查的范围也已修正文档：Electron webview 的 renderer 事件不能取消导航，检测后关闭容器不能被表述为请求前的严格 origin 隔离。依据为 [Electron webview 事件文档](https://www.electronjs.org/docs/latest/api/webview-tag#event-will-navigate)及项目已引用的[固定版本 Desktop 容器实现](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/apps/desktop/src/browser-guests.ts)。本版不为此增加自定义 preload、网络代理或 Electron 主进程桥。
+
+结构继续保留入口、路由、启动器、Linux 监督进程、客户端状态及视图几个职责。没有引入通用状态框架、多个目标管理、运行时安装、账号同步、文件桥或额外的 agent 执行工具。
 
 ## Git 与验证
 
