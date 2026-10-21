@@ -84,7 +84,7 @@ export class HostLauncher {
   start() {
     if (this.closed) return Promise.reject(new Error('插件已停止。'));
     if (this.platform !== 'win32') return Promise.reject(new Error('此插件仅在 Windows DSH Desktop 启动 WSL Host。'));
-    if (this.stopping || this.saving) return Promise.reject(new Error('正在停止或保存设置，请稍后重试。'));
+    if (this.phase === 'stopping' || this.stopping || this.saving) return Promise.reject(new Error('正在停止或保存设置，请稍后重试。'));
     if (this.starting) return this.starting;
     if (this.phase === 'running') return Promise.resolve(this.snapshot());
     const run = { id: randomUUID(), controller: new AbortController(), child: null, url: null, exited: false };
@@ -110,6 +110,8 @@ export class HostLauncher {
       run.exited = true; run.url = null; resolve();
       if (this.current === run && this.phase === 'running') {
         this.current = null; this.phase = 'error'; this.error = `WSL DSH 已退出（${code ?? '连接关闭'}）。可重新启动。`;
+      } else if (this.current === run && this.phase === 'stopping') {
+        this.current = null; this.phase = 'idle'; this.error = null;
       }
     }));
     const url = await this.readReady(run);
@@ -175,11 +177,17 @@ export class HostLauncher {
       run.controller.abort(cancelled()); run.url = null;
       if (!run.child || run.exited) return;
       run.child.stdin.end('{"type":"stop"}\n');
-      let timer;
-      await Promise.race([run.closed, new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
-      clearTimeout(timer);
-      if (!run.exited) run.child.kill();
-    })();
+      for (const force of [false, true]) {
+        if (force) run.child.kill();
+        let timer;
+        await Promise.race([run.closed, new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
+        clearTimeout(timer);
+        if (run.exited) return;
+      }
+      const message = '尚未确认 WSL 启动进程退出，请重试停止后再启动。';
+      if (this.current === run) { this.phase = 'stopping'; this.error = message; }
+      throw new Error(message);
+    })().catch(error => { run.ending = null; throw error; });
     return run.ending;
   }
   stop() {

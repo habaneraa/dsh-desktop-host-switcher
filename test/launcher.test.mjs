@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { HostLauncher, childEnvironment, wslArguments, waitForHost } from '../src/launcher.mjs';
 import { launchUrl, settingsOf, redact } from '../src/urls.mjs';
@@ -125,4 +127,30 @@ test('reachability uses the clean origin, accepts authentication fences and resp
   assert.equal(called[0], 'http://127.0.0.1:3456');
   const controller = new AbortController(); controller.abort();
   await assert.rejects(waitForHost('http://127.0.0.1:3456', controller.signal));
+});
+
+test('forced stop waits for process close and blocks restart while exit is unconfirmed', async t => {
+  const child = new EventEmitter();
+  child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
+  let kills = 0;
+  child.kill = () => { kills++; return true; };
+  const { host } = await launcher(t, undefined, { spawn: () => {
+    queueMicrotask(() => child.stdout.write('{"type":"ready","url":"http://127.0.0.1:3456/?token=private"}\n'));
+    return child;
+  }, probe: async () => {} });
+  await host.start();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stopping = host.stop();
+  const rejected = assert.rejects(stopping, /尚未确认/);
+  t.mock.timers.tick(5000); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(kills, 1); assert.equal(host.snapshot().phase, 'stopping');
+  assert.ok(host.current); assert.throws(() => host.open());
+  t.mock.timers.tick(5000); await rejected;
+  assert.equal(host.snapshot().phase, 'stopping'); assert.ok(host.current);
+  await assert.rejects(host.start(), /正在停止/);
+  await assert.rejects(host.configure({ distro: 'Other' }), /停止/);
+  const retry = host.stop();
+  child.emit('close', null);
+  await retry;
+  assert.equal(host.snapshot().phase, 'idle'); assert.equal(host.current, null);
 });
