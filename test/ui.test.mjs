@@ -17,8 +17,8 @@ after(() => fs.rm(directory, { recursive: true, force: true }));
 await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, platform: 'node', format: 'esm', external: ['react'], loader: { '.css': 'text' }, logLevel: 'silent' });
 const { HostSwitcher } = await import(pathToFileURL(output));
 
-async function mount(t, fail = false, locale = 'zh') {
-  const dom = new JSDOM('<div id="frame"><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><div data-shell-overlay><div id="root"></div></div></div>', { url: 'http://127.0.0.1:1234' });
+async function mount(t, fail = false, locale = 'zh', wide = true) {
+  const dom = new JSDOM('<div id="frame"><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button><div id="root"></div></footer><div data-shell-overlay></div></div>', { url: 'http://127.0.0.1:1234' });
   const saved = Object.fromEntries(['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
@@ -28,6 +28,8 @@ async function mount(t, fail = false, locale = 'zh') {
   const createElement = document.createElement.bind(document);
   document.createElement = (tag, ...args) => {
     const element = createElement(tag, ...args);
+    if (tag === 'button') element.getBoundingClientRect = () => element.closest('.dsh-host-switcher-bar')
+      ? { left: 880, top: 42, bottom: 74 } : { left: 180, top: 704, bottom: 736 };
     if (tag === 'webview') {
       element.getURL = () => 'http://127.0.0.1:3456/';
       element.loadURL = async () => { loads++; queueMicrotask(() => element.dispatchEvent(new dom.window.Event('dom-ready'))); };
@@ -47,7 +49,7 @@ async function mount(t, fail = false, locale = 'zh') {
   const bridge = { acquire: async () => ({ lease: 'lease', partition: 'partition' }), release: async id => releases.push(id), onOpenRequested: () => () => {} };
   const model = createClientModel(api, { setTimer: () => 1, clearTimer() {} });
   const root = createRoot(document.getElementById('root'));
-  await act(async () => { root.render(React.createElement(HostSwitcher, { model, bridge, t: translate(locale) })); await model.refresh(); });
+  await act(async () => { root.render(React.createElement(HostSwitcher, { model, bridge, wide, t: translate(locale) })); await model.refresh(); });
   t.after(async () => {
     await act(async () => root.unmount()); model.dispose(); dom.window.close();
     for (const [key, descriptor] of Object.entries(saved)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; }
@@ -64,10 +66,10 @@ test('React controls switch complete surfaces and retain the guest without mutat
   await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
   assert.equal(ui.model.viewPhase, 'ready'); assert.equal(ui.loads(), 1);
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
-  assert.equal(document.querySelector('.dsh-host-switcher').dataset.popoverOpen, '');
-  assert.equal(document.querySelector('.dsh-host-switcher').getAttribute('popover'), 'manual');
+  assert.equal(document.querySelector('.dsh-host-switcher-layer').dataset.popoverOpen, '');
+  assert.equal(document.querySelector('.dsh-host-switcher-layer').getAttribute('popover'), 'manual');
   assert.equal(document.querySelector('[data-shell-overlay]').getAttribute('style'), null);
-  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
+  await ui.click('.dsh-host-switcher-bar .dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
   assert.equal(document.getElementById('preexisting').hasAttribute('inert'), true);
   assert.equal(document.querySelector('textarea').value, 'local draft');
@@ -75,6 +77,26 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(ui.loads(), 1); assert.equal(ui.calls.filter(value => value === 'start').length, 1);
   assert.equal(document.body.hasAttribute('data-ds-dark-theme'), false);
   await act(async () => ui.root.unmount()); assert.deepEqual(ui.releases, ['lease']);
+});
+
+test('the footer trigger occupies its slot and the menu opens above its own anchor', async t => {
+  const ui = await mount(t);
+  const trigger = document.querySelector('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
+  assert.ok(trigger.closest('footer'));
+  assert.notEqual(window.getComputedStyle(trigger.parentElement).position, 'fixed');
+  assert.equal(document.querySelector('.dsh-host-switcher-layer').dataset.popoverOpen, undefined);
+  await ui.click('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
+  const menu = document.querySelector('.dsh-host-switcher-menu');
+  assert.equal(menu.style.left, '180px'); assert.equal(menu.style.bottom, '72px');
+  assert.equal(menu.style.maxHeight, '684px');
+  assert.equal(document.querySelector('.dsh-host-switcher-choices').children.length, 2);
+});
+
+test('the collapsed sidebar keeps an accessible compact trigger', async t => {
+  await mount(t, false, 'zh', false);
+  const trigger = document.querySelector('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
+  assert.equal(trigger.dataset.compact, 'true'); assert.equal(trigger.title, '本机');
+  assert.match(trigger.getAttribute('aria-label'), /切换 Host.*本机/);
 });
 
 test('the Host menu uses the selected DSH locale', async t => {
