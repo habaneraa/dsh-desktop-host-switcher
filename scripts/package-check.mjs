@@ -6,8 +6,10 @@ import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { JSDOM } from 'jsdom';
 
-const archive = path.resolve(process.argv[2] || 'dist/dsh-desktop-host-switcher-0.1.0.tgz');
+const local = JSON.parse(await fs.readFile('package.json', 'utf8'));
+const archive = path.resolve(process.argv[2] || `dist/${local.name}-${local.version}.tgz`);
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-switcher-package-'));
 try {
   const result = spawnSync('tar', ['-xzf', archive, '-C', root], { encoding: 'utf8' });
@@ -15,6 +17,16 @@ try {
   const packageRoot = path.join(root, 'package');
   const manifest = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-desktop-host-switcher');
+  assert.equal(manifest.dsh.client.immediately, true);
+  assert.equal(manifest.exports['./locale/*.json'], './locale/*.json');
+  for (const locale of ['en', 'zh']) {
+    const resource = JSON.parse(await fs.readFile(path.join(packageRoot, 'locale', locale + '.json'), 'utf8'));
+    assert.ok(resource.meta.title.trim()); assert.ok(resource.meta.description.trim());
+  }
+  const icon = await fs.readFile(path.join(packageRoot, manifest.exports['./icon']));
+  assert.ok(icon.length < 262144);
+  const svg = new JSDOM(icon.toString(), { contentType: 'image/svg+xml' });
+  assert.equal(svg.window.document.documentElement.localName, 'svg'); svg.window.close();
   const plugin = await import(pathToFileURL(path.join(packageRoot, manifest.main)));
   assert.equal(plugin.name, manifest.name); assert.deepEqual(plugin.inject, ['connection']);
   await fs.access(path.join(packageRoot, 'src/wsl-supervisor.cjs'));

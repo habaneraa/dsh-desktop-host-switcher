@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createClientModel } from '../src/client-model.mjs';
+import { translate } from '../src/locale.mjs';
 
 await fs.mkdir('.test-output', { recursive: true });
 const directory = await fs.mkdtemp(path.resolve('.test-output/ui-test-'));
@@ -16,7 +17,7 @@ after(() => fs.rm(directory, { recursive: true, force: true }));
 await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, platform: 'node', format: 'esm', external: ['react'], loader: { '.css': 'text' }, logLevel: 'silent' });
 const { HostSwitcher } = await import(pathToFileURL(output));
 
-async function mount(t, fail = false) {
+async function mount(t, fail = false, locale = 'zh') {
   const dom = new JSDOM('<div id="frame"><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><div data-shell-overlay><div id="root"></div></div></div>', { url: 'http://127.0.0.1:1234' });
   const saved = Object.fromEntries(['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
@@ -46,7 +47,7 @@ async function mount(t, fail = false) {
   const bridge = { acquire: async () => ({ lease: 'lease', partition: 'partition' }), release: async id => releases.push(id), onOpenRequested: () => () => {} };
   const model = createClientModel(api, { setTimer: () => 1, clearTimer() {} });
   const root = createRoot(document.getElementById('root'));
-  await act(async () => { root.render(React.createElement(HostSwitcher, { model, bridge })); await model.refresh(); });
+  await act(async () => { root.render(React.createElement(HostSwitcher, { model, bridge, t: translate(locale) })); await model.refresh(); });
   t.after(async () => {
     await act(async () => root.unmount()); model.dispose(); dom.window.close();
     for (const [key, descriptor] of Object.entries(saved)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; }
@@ -64,6 +65,7 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(ui.model.viewPhase, 'ready'); assert.equal(ui.loads(), 1);
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
   assert.equal(document.querySelector('.dsh-host-switcher').dataset.popoverOpen, '');
+  assert.equal(document.querySelector('.dsh-host-switcher').getAttribute('popover'), 'manual');
   assert.equal(document.querySelector('[data-shell-overlay]').getAttribute('style'), null);
   await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
@@ -73,6 +75,15 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(ui.loads(), 1); assert.equal(ui.calls.filter(value => value === 'start').length, 1);
   assert.equal(document.body.hasAttribute('data-ds-dark-theme'), false);
   await act(async () => ui.root.unmount()); assert.deepEqual(ui.releases, ['lease']);
+});
+
+test('the Host menu uses the selected DSH locale', async t => {
+  const ui = await mount(t, false, 'en');
+  assert.match(document.querySelector('.dsh-host-switcher-trigger').textContent, /Local/);
+  await ui.click('.dsh-host-switcher-trigger');
+  assert.equal(document.querySelector('[role="dialog"]').getAttribute('aria-label'), 'Switch Host');
+  assert.match(document.querySelector('.dsh-host-switcher-menu').textContent, /Startup settings/);
+  assert.doesNotMatch(document.querySelector('.dsh-host-switcher-menu').textContent, /本机|启动设置/);
 });
 
 test('a failed host keeps a visible return-to-local action and exposes a clear retry', async t => {
