@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,24 @@ test('WSL command fixes the web arguments and keeps user values out of shell int
   assert.doesNotMatch(args.at(-1), /touch bad/);
   const env = childEnvironment({ DSH_HOME: 'C:\\private', ELECTRON_RUN_AS_NODE: '1', WSLENV: 'DSH_HOME/p:TEST/u', TEST: 'ok' });
   assert.equal(env.DSH_HOME, undefined); assert.equal(env.ELECTRON_RUN_AS_NODE, undefined); assert.equal(env.WSLENV, 'TEST/u');
+});
+
+test('WSL bootstrap uses the selected user shell and loads its interactive login profile', async t => {
+  if (!await fs.access('/bin/zsh').then(() => true, () => false)) { t.skip('requires Linux zsh'); return; }
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-switcher-profile-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  await fs.mkdir(path.join(directory, 'bin'));
+  await fs.writeFile(path.join(directory, 'bin/getent'), '#!/bin/sh\nprintf "fixture:x:1000:1000::/unused:/bin/zsh\\n"\n', { mode: 0o755 });
+  await fs.writeFile(path.join(directory, '.zprofile'), 'export DSH_TEST_LOGIN=loaded\nprintf "login profile output\\n"\n');
+  const nodeDirectory = "'" + path.dirname(process.execPath).replaceAll("'", "'\\''") + "'";
+  await fs.writeFile(path.join(directory, '.zshrc'), `[[ -o interactive ]] || return\nexport PATH=${nodeDirectory}:$PATH\nexport DSH_TEST_INTERACTIVE=loaded\nprintf "interactive profile output\\n"\n`);
+  const args = wslArguments(settingsOf(), 'process.stdout.write(JSON.stringify({ login: process.env.DSH_TEST_LOGIN, interactive: process.env.DSH_TEST_INTERACTIVE, command: JSON.parse(Buffer.from(process.argv[1], "base64")).command }))');
+  const command = args.slice(args.indexOf('--exec') + 1);
+  const { stdout, stderr } = await promisify(execFile)(command[0], command.slice(1), {
+    timeout: 10000, env: { ...childEnvironment(), PATH: `${directory}/bin:/usr/bin:/bin`, ZDOTDIR: directory },
+  });
+  assert.deepEqual(JSON.parse(stdout), { login: 'loaded', interactive: 'loaded', command: 'dsh' });
+  assert.match(stderr, /login profile output/); assert.match(stderr, /interactive profile output/);
 });
 
 test('concurrent starts share one owned process; random-port login works and status stays credential-free', async t => {

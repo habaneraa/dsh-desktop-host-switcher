@@ -14,8 +14,9 @@ export function wslExecutable() {
 export function wslArguments(settings, source) {
   const payload = Buffer.from(JSON.stringify({ command: settings.command })).toString('base64');
   const inner = `exec node -e ${quote(source)} ${quote(payload)} 1>&3 3>&-`;
+  const bootstrap = `exec 3>&1; exec 1>&2; login_shell=$(getent passwd "$(id -u)" | cut -d: -f7); exec "$login_shell" -ilc ${quote(inner)}`;
   return [...(settings.distro ? ['--distribution', settings.distro] : []), ...(settings.user ? ['--user', settings.user] : []),
-    '--cd', '~', '--exec', 'bash', '-c', `exec 3>&1; exec 1>&2; exec bash -lc ${quote(inner)}`];
+    '--cd', '~', '--exec', '/bin/sh', '-c', bootstrap];
 }
 export function childEnvironment(environment = process.env) {
   const env = { ...environment };
