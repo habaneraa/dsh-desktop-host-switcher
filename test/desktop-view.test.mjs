@@ -13,12 +13,12 @@ function surface() {
     remove() { this.removed = true; }
     stop() { this.stopped = true; }
   }
-  const guest = new Guest(), entry = { instanceId: 'one', url: 'http://127.0.0.1:3456/?token=private' };
+  const guest = new Guest(), entry = { instanceId: 'one' };
   const bridge = { acquire: async () => ({ lease: 'lease', partition: 'partition' }), release: async lease => releases.push(lease), onOpenRequested: () => () => {} };
   const adapter = mountDesktopView({ host: { append: () => queueMicrotask(() => {
     const boot = new Event('did-navigate'); boot.url = 'about:blank#lease'; guest.dispatchEvent(boot);
     guest.dispatchEvent(new Event('dom-ready'));
-  }) }, entry, bridge,
+  }) }, entry, bridge, getLaunch: async () => ({ instanceId: 'one', url: 'http://127.0.0.1:3456/?token=private' }),
     onReady: () => ready++, onError: error => errors.push(error), openExternal: value => external.push(value), createElement: () => guest });
   return { adapter, attrs, loads, releases, errors, external, guest, entry, ready: () => ready };
 }
@@ -27,7 +27,7 @@ test('approved guest boot uses about:blank, retains isolated authentication and 
   const view = surface(); await tick();
   assert.equal(view.attrs.get('src'), 'about:blank#lease'); assert.equal(view.attrs.get('partition'), 'partition');
   assert.equal(view.attrs.has('preload'), false); assert.equal(view.attrs.has('disablewebsecurity'), false);
-  assert.equal(view.loads.length, 1); assert.equal(view.entry.url, null); assert.equal(view.ready(), 1);
+  assert.equal(view.loads.length, 1); assert.equal(view.entry.url, undefined); assert.equal(view.ready(), 1);
   assert.equal(view.errors.length, 0);
   view.adapter.dispose(); view.adapter.dispose(); await tick();
   assert.equal(view.guest.removed, true); assert.deepEqual(view.releases, ['lease']);
@@ -36,10 +36,20 @@ test('approved guest boot uses about:blank, retains isolated authentication and 
 test('a lease returned after disposal is immediately released without creating a guest', async () => {
   let finish, attached = false;
   const releases = [];
-  const view = mountDesktopView({ host: { append: () => { attached = true; } }, entry: { instanceId: 'late', url: 'http://127.0.0.1:3456/?token=private' },
+  const view = mountDesktopView({ host: { append: () => { attached = true; } }, entry: { instanceId: 'late' },
+    getLaunch: async () => ({ instanceId: 'late', url: 'http://127.0.0.1:3456/?token=private' }),
     bridge: { acquire: () => new Promise(resolve => { finish = resolve; }), release: async id => releases.push(id) }, onReady() {}, onError() {}, openExternal() {} });
-  view.dispose(); finish({ lease: 'late', partition: 'late' }); await tick();
+  await tick(); view.dispose(); finish({ lease: 'late', partition: 'late' }); await tick();
   assert.equal(attached, false); assert.deepEqual(releases, ['late']);
+});
+
+test('disposal before a late authentication response never acquires a container', async () => {
+  let finish; let acquired = 0;
+  const view = mountDesktopView({ host: {}, entry: { instanceId: 'late' },
+    getLaunch: () => new Promise(resolve => { finish = resolve; }),
+    bridge: { acquire: async () => { acquired++; } }, onReady() {}, onError() {}, openExternal() {} });
+  view.dispose(); finish({ instanceId: 'late', url: 'http://127.0.0.1:3456/?token=private' }); await tick();
+  assert.equal(acquired, 0);
 });
 
 test('foreign navigation does not leave an active guest with another origin', async () => {

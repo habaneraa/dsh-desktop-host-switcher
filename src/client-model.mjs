@@ -37,15 +37,18 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
         }
         if (disposed || current !== revision || model.selected !== 'wsl') return;
         if (state.phase !== 'running') throw new Error(state.error || 'WSL Host 尚未运行。');
-        const entry = await api('open');
-        if (disposed || current !== revision || model.selected !== 'wsl') return;
-        model.entry = entry; model.viewPhase = 'loading';
+        model.entry = { instanceId: state.instanceId }; model.viewPhase = 'loading';
       } catch (error) {
         if (!disposed && current === revision) { model.error = redact(error.message); model.viewPhase = 'error'; }
       } finally {
         if (current === revision) { model.busy = false; model.operation = null; }
         model.emit();
       }
+    },
+    async open(entry) {
+      const result = await api('open');
+      if (disposed || model.entry !== entry || result.instanceId !== entry.instanceId) throw new Error('WSL 页面已关闭或 Host 已更换。');
+      return result;
     },
     viewReady(entry) { if (model.entry === entry) { model.viewPhase = 'ready'; model.error = null; model.emit(); } },
     viewError(entry, error) { if (model.entry === entry) { model.viewPhase = 'error'; model.error = redact(error.message); model.emit(); } },

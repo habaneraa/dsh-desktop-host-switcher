@@ -1,10 +1,9 @@
 import { launchUrl, redact } from './urls.mjs';
 
 // Uses only the official lease API. The guest runs unmodified DSH Web.
-export function mountDesktopView({ host, entry, bridge, onReady, onError, openExternal,
+export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onError, openExternal,
   createElement = () => document.createElement('webview') }) {
   let disposed = false, lease, element, unsubscribe, initialized = false, timer;
-  const origin = new URL(launchUrl(entry.url)).origin;
   const report = message => { if (!disposed) { clearTimeout(timer); onError(new Error(redact(message))); } };
   const adapter = {
     dispose() {
@@ -15,6 +14,11 @@ export function mountDesktopView({ host, entry, bridge, onReady, onError, openEx
   };
   void (async () => {
     try {
+      const launch = await getLaunch();
+      if (disposed) return;
+      if (launch.instanceId !== entry.instanceId) throw new Error('Host instance changed');
+      let login = launchUrl(launch.url);
+      const origin = new URL(login).origin;
       const reservation = await bridge.acquire('dsh-desktop-host-switcher:' + entry.instanceId);
       lease = reservation.lease;
       if (disposed) { await bridge.release(lease); return; }
@@ -29,8 +33,8 @@ export function mountDesktopView({ host, entry, bridge, onReady, onError, openEx
         if (disposed) return;
         if (!initialized) {
           initialized = true;
-          void element.loadURL(entry.url).catch(() => report('WSL 页面加载失败，请重新连接。'));
-          entry.url = null;
+          void element.loadURL(login).catch(() => report('WSL 页面加载失败，请重新连接。'));
+          login = null;
         } else {
           try {
             if (new URL(element.getURL()).origin !== origin) { report('WSL 页面已离开所属 Host，请重新连接。'); return; }

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -8,8 +8,11 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createClientModel } from '../src/client-model.mjs';
 
-const output = path.resolve('.test-output/ui-tests.mjs');
 await fs.mkdir('.test-output', { recursive: true });
+const directory = await fs.mkdtemp(path.resolve('.test-output/ui-test-'));
+await fs.writeFile(path.join(directory, 'package.json'), '{"type":"module"}\n');
+const output = path.join(directory, 'client.mjs');
+after(() => fs.rm(directory, { recursive: true, force: true }));
 await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, platform: 'node', format: 'esm', external: ['react'], loader: { '.css': 'text' }, logLevel: 'silent' });
 const { HostSwitcher } = await import(pathToFileURL(output));
 
@@ -18,6 +21,8 @@ async function mount(t, fail = false) {
   const saved = Object.fromEntries(['window', 'document', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
+  dom.window.HTMLElement.prototype.showPopover = function () { this.dataset.popoverOpen = ''; };
+  dom.window.HTMLElement.prototype.hidePopover = function () { delete this.dataset.popoverOpen; };
   const calls = [], releases = []; let loads = 0;
   const createElement = document.createElement.bind(document);
   document.createElement = (tag, ...args) => {
@@ -50,14 +55,16 @@ async function mount(t, fail = false) {
   return { model, click, calls, releases, loads: () => loads, root };
 }
 
-test('actual React controls switch complete surfaces, preserve the guest and restore existing local interaction state', async t => {
+test('React controls switch complete surfaces and retain the guest without mutating host-owned DOM', async t => {
   const ui = await mount(t);
   assert.equal(document.querySelector('webview'), null); assert.deepEqual(ui.calls, ['status']);
   await ui.click('.dsh-host-switcher-trigger');
   assert.equal(document.querySelector('[role="dialog"]').getAttribute('aria-label'), '切换 Host');
   await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
   assert.equal(ui.model.viewPhase, 'ready'); assert.equal(ui.loads(), 1);
-  assert.equal(document.getElementById('local').hasAttribute('inert'), true);
+  assert.equal(document.getElementById('local').hasAttribute('inert'), false);
+  assert.equal(document.querySelector('.dsh-host-switcher').dataset.popoverOpen, '');
+  assert.equal(document.querySelector('[data-shell-overlay]').getAttribute('style'), null);
   await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
   assert.equal(document.getElementById('preexisting').hasAttribute('inert'), true);

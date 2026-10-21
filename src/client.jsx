@@ -18,6 +18,7 @@ function GuestView({ model, entry, bridge }) {
   const ref = useRef(null);
   useEffect(() => {
     const view = mountDesktopView({ host: ref.current, entry, bridge,
+      getLaunch: () => model.open(entry),
       onReady: () => model.viewReady(entry), onError: error => model.viewError(entry, error),
       openExternal: url => window.open(url, '_blank', 'noopener') });
     return () => view.dispose();
@@ -37,22 +38,13 @@ export function HostSwitcher({ model, bridge }) {
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [expanded]);
-  // Official layout marker only; preserve and restore every existing inert value.
   useLayoutEffect(() => {
-    if (model.selected !== 'wsl') return;
-    const overlay = root.current?.closest('[data-shell-overlay]');
-    const previousZ = overlay?.style.getPropertyValue('z-index');
-    const previousPriority = overlay?.style.getPropertyPriority('z-index');
-    overlay?.style.setProperty('z-index', '100');
-    const siblings = [...(overlay?.parentElement.children || [])].filter(element => element !== overlay);
-    const previous = siblings.map(element => [element, element.hasAttribute('inert')]);
-    for (const [element] of previous) element.setAttribute('inert', '');
-    trigger.current?.focus();
-    return () => {
-      for (const [element, inert] of previous) if (!inert) element.removeAttribute('inert');
-      if (previousZ) overlay.style.setProperty('z-index', previousZ, previousPriority);
-      else overlay?.style.removeProperty('z-index');
-    };
+    const element = root.current;
+    element.showPopover();
+    return () => element.hidePopover();
+  }, []);
+  useLayoutEffect(() => {
+    if (model.selected === 'wsl') trigger.current?.focus();
   }, [model.selected]);
   const state = model.state, remote = model.selected === 'wsl';
   const configurable = state && ['idle', 'error'].includes(state.phase) && !model.busy;
@@ -68,7 +60,10 @@ export function HostSwitcher({ model, bridge }) {
     catch (error) { setSettingsError(error.message); }
     finally { setSaving(false); }
   };
-  return <div className="dsh-host-switcher" ref={root}>
+  return <div className="dsh-host-switcher" ref={root} popover="manual" role={remote ? 'dialog' : undefined}
+    aria-modal={remote || undefined} aria-label={remote ? 'WSL Host 界面' : undefined}>
+    <style>{styles}</style>
+    {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => trigger.current?.focus()} />}
     <div className="dsh-host-switcher-dock" data-remote={remote || undefined}>
       <button className="dsh-host-switcher-trigger" ref={trigger} aria-haspopup="dialog" aria-expanded={expanded}
         onClick={() => { setExpanded(value => !value); void model.refresh().catch(() => {}); }}>
@@ -117,6 +112,7 @@ export function HostSwitcher({ model, bridge }) {
         </div>}
       </div>
     </section>}
+    {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => trigger.current?.focus()} />}
   </div>;
 }
 
@@ -129,10 +125,6 @@ export function apply(ctx) {
     return result.value;
   };
   const model = createClientModel(api);
-  ctx.effect(() => {
-    const element = document.createElement('style'); element.dataset.dshDesktopHostSwitcher = ''; element.textContent = styles; document.head.append(element);
-    return () => element.remove();
-  });
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: PANEL, order: 100 }, () => <HostSwitcher model={model} bridge={bridge} />));
   ctx.effect(() => ctx.on('connection/reset', () => { void model.refresh().catch(() => {}); }));
   ctx.effect(() => () => model.dispose());

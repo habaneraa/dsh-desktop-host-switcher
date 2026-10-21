@@ -1,4 +1,6 @@
 .dsh-host-switcher {
+  position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; overflow: visible; background: transparent; pointer-events: none;
   --hs-bg: var(--dsw-alias-bg-base, #fff);
   --hs-panel: var(--dsw-alias-bg-l1, #f7f8fa);
   --hs-text: var(--dsw-alias-text-primary, #202328);
@@ -6,6 +8,8 @@
   --hs-border: var(--dsw-alias-border-l3, #e3e5e9);
   color: var(--hs-text); font: 13px/1.5 system-ui, sans-serif;
 }
+.dsh-host-switcher::backdrop { pointer-events: none; background: transparent; }
+.dsh-host-switcher-focus-guard { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .dsh-host-switcher *, .dsh-host-switcher *::before, .dsh-host-switcher *::after { box-sizing: border-box; }
 .dsh-host-switcher button, .dsh-host-switcher input, .dsh-host-switcher select { font: inherit; color: inherit; }
 .dsh-host-switcher button { cursor: pointer; -webkit-app-region: no-drag; }

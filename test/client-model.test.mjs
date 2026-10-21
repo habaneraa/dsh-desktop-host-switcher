@@ -23,7 +23,7 @@ test('boot only reads state; local/WSL switches reuse the existing guest and per
   await model.wsl(); const entry = model.entry; model.viewReady(entry);
   model.local(); await model.wsl();
   assert.equal(model.entry, entry); assert.equal(model.viewPhase, 'ready');
-  assert.deepEqual(calls, ['status', 'start', 'status', 'open']);
+  assert.deepEqual(calls, ['status', 'start', 'status']);
 });
 
 test('returning local during startup leaves the process running without reopening its UI', async t => {
@@ -43,14 +43,26 @@ test('a WSL selection following a local selection during startup uses that same 
   assert.equal(model.selected, 'wsl'); assert.ok(model.entry); assert.equal(calls.filter(value => value === 'start').length, 1);
 });
 
-test('stopping invalidates a late open response, and page errors can be retried without messages being replayed', async t => {
+test('stopping invalidates a late authentication response without replaying messages', async t => {
   let finish;
   const { model, calls } = setup(t, { open: () => new Promise(resolve => { finish = resolve; }) });
-  const starting = model.wsl();
+  await model.wsl();
+  const opening = model.open(model.entry);
   while (!finish) await new Promise(resolve => setImmediate(resolve));
-  await model.stop(); finish({ instanceId: 'one', url: 'http://127.0.0.1:3456/?token=secret' }); await starting;
+  await model.stop(); finish({ instanceId: 'one', url: 'http://127.0.0.1:3456/?token=secret' }); await assert.rejects(opening, /关闭/);
   assert.equal(model.selected, 'local'); assert.equal(model.entry, null); assert.equal(model.busy, false);
   assert.ok(calls.includes('stop')); assert.ok(!calls.some(value => /prompt|theme|session/.test(value)));
+});
+
+test('slot remounts can request fresh authentication without storing a token in view state', async t => {
+  const { model, calls } = setup(t);
+  await model.wsl();
+  const entry = model.entry;
+  assert.deepEqual(entry, { instanceId: 'one' });
+  assert.ok((await model.open(entry)).url);
+  assert.ok((await model.open(entry)).url);
+  assert.equal(calls.filter(value => value === 'open').length, 2);
+  assert.equal(entry.url, undefined);
 });
 
 test('a status response started before stop cannot restore a stale running state', async t => {
