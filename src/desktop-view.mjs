@@ -37,13 +37,13 @@ export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onEr
           login = null;
         } else {
           try {
-            if (new URL(element.getURL()).origin !== origin) { report('view.foreign'); return; }
+            if (new URL(element.getURL()).origin !== origin) { report('view.foreign'); adapter.dispose(); return; }
             clearTimeout(timer); onReady();
           } catch { report('view.invalid'); }
         }
       });
       element.addEventListener('will-navigate', event => {
-        if (!initialized) return;
+        if (!initialized || disposed) return;
         try {
           const url = new URL(event.url);
           if (url.origin === origin) return;
@@ -55,14 +55,16 @@ export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onEr
         report('view.external');
         adapter.dispose();
       });
-      element.addEventListener('did-navigate', event => {
-        if (!initialized || disposed) return;
+      const checkNavigation = event => {
+        if (!initialized || disposed || event.isMainFrame === false) return;
         let local = false;
         try { local = new URL(event.url).origin === origin; } catch {}
         if (!local) {
           report('view.foreign'); adapter.dispose();
         }
-      });
+      };
+      element.addEventListener('did-redirect-navigation', checkNavigation);
+      element.addEventListener('did-navigate', checkNavigation);
       element.addEventListener('did-fail-load', event => {
         if (event.isMainFrame && event.errorCode !== -3) report('view.loadFailed');
       });
@@ -75,7 +77,7 @@ export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onEr
       });
       timer = setTimeout(() => report('view.timeout'), 45000);
       host.append(element);
-    } catch { report('view.container'); }
+    } catch { report('view.container'); adapter.dispose(); }
   })();
   return adapter;
 }

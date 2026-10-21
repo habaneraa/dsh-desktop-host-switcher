@@ -69,3 +69,25 @@ test('guest failures keep diagnostic text credential-free', async () => {
   assert.equal(view.errors.length, 1); assert.doesNotMatch(view.errors[0].message, /private/);
   view.adapter.dispose();
 });
+
+test('foreign main-frame redirects release the guest without opening a browser', async () => {
+  const view = surface(); await tick();
+  const frame = new Event('did-redirect-navigation'); frame.url = 'https://example.com/frame'; frame.isMainFrame = false;
+  view.guest.dispatchEvent(frame);
+  assert.equal(view.guest.removed, undefined);
+  const redirect = new Event('did-redirect-navigation'); redirect.url = 'https://example.com/'; redirect.isMainFrame = true;
+  view.guest.dispatchEvent(redirect); await tick();
+  assert.equal(view.guest.removed, true); assert.deepEqual(view.releases, ['lease']);
+  assert.deepEqual(view.external, []); assert.equal(view.errors.length, 1);
+});
+
+test('a container setup failure releases the lease it already acquired', async () => {
+  const releases = [], errors = [];
+  const view = mountDesktopView({ host: {}, entry: { instanceId: 'one' },
+    getLaunch: async () => ({ instanceId: 'one', url: 'http://127.0.0.1:3456/?token=private' }),
+    bridge: { acquire: async () => ({ lease: 'lease', partition: 'partition' }), release: async id => releases.push(id) },
+    createElement: () => { throw new Error('container setup failed'); }, onReady() {}, onError: error => errors.push(error), openExternal() {} });
+  await tick();
+  assert.deepEqual(releases, ['lease']); assert.equal(errors.length, 1);
+  view.dispose(); assert.equal(releases.length, 1);
+});
