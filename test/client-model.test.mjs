@@ -74,3 +74,29 @@ test('a status response started before stop cannot restore a stale running state
   await pending;
   assert.equal(model.state.phase, 'idle'); assert.equal(model.entry, null);
 });
+
+test('selecting WSL ignores the menu status request captured before start', async t => {
+  let finish, requests = 0;
+  const { model, calls } = setup(t, { status: () => {
+    if (++requests === 2) return new Promise(resolve => { finish = resolve; });
+    return requests === 1 ? idle() : { ...idle(), phase: 'running', instanceId: 'one' };
+  } });
+  await model.refresh();
+  const menu = model.refresh();
+  await model.wsl();
+  finish(idle()); await menu;
+  assert.equal(model.state.phase, 'running'); assert.equal(model.entry.instanceId, 'one');
+  assert.equal(model.viewPhase, 'loading'); assert.equal(model.error, null);
+  assert.equal(calls.filter(value => value === 'start').length, 1);
+});
+
+test('a status request captured before configure cannot restore old settings', async t => {
+  let finish;
+  const settings = { distro: 'Other', user: 'dev', command: '/usr/bin/dsh' };
+  const { model } = setup(t, { status: () => new Promise(resolve => { finish = resolve; }),
+    configure: () => ({ ...idle(), settings }) });
+  const pending = model.refresh();
+  await model.configure(settings);
+  finish(idle()); await pending;
+  assert.deepEqual(model.state.settings, settings);
+});

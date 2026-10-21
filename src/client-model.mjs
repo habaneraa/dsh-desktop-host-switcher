@@ -10,14 +10,15 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
     async refresh() {
       if (refreshPromise) return refreshPromise;
       const epoch = statusEpoch;
-      refreshPromise = api('status').then(state => {
+      const operation = api('status').then(state => {
         if (disposed || epoch !== statusEpoch) return model.state || state;
         model.state = state;
         if (model.entry && state.instanceId !== model.entry.instanceId) { model.entry = null; model.viewPhase = 'idle'; }
         if (state.phase === 'error') model.error = state.error;
         model.emit(); schedule(); return state;
-      }).finally(() => { refreshPromise = null; });
-      return refreshPromise;
+      }).finally(() => { if (refreshPromise === operation) refreshPromise = null; });
+      refreshPromise = operation;
+      return operation;
     },
     local() { model.selected = 'local'; model.emit(); },
     async wsl() {
@@ -29,10 +30,13 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
       model.busy = true; model.operation = 'start'; model.viewPhase = 'starting'; model.emit();
       try {
         const initial = model.state?.phase === 'running' ? model.state : await api('start');
+        if (disposed || current !== revision) return;
         if (initial.phase === 'error') throw new Error(initial.error);
+        invalidateStatus();
         let state = await model.refresh();
-        while (!disposed && state.phase === 'starting') {
+        while (!disposed && current === revision && state.phase === 'starting') {
           await new Promise(resolve => setTimeout(resolve, 350));
+          if (disposed || current !== revision) return;
           state = await model.refresh();
         }
         if (disposed || current !== revision || model.selected !== 'wsl') return;
@@ -53,18 +57,20 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
     viewReady(entry) { if (model.entry === entry) { model.viewPhase = 'ready'; model.error = null; model.emit(); } },
     viewError(entry, error) { if (model.entry === entry) { model.viewPhase = 'error'; model.error = redact(error.message); model.emit(); } },
     async stop() {
-      statusEpoch++;
+      invalidateStatus();
       revision++; model.busy = true; model.operation = 'stop'; model.entry = null; model.selected = 'local'; model.viewPhase = 'idle'; model.error = null; model.emit();
-      try { model.state = await api('stop'); }
+      try { const state = await api('stop'); invalidateStatus(); model.state = state; }
       catch (error) { model.error = redact(error.message); }
       finally { model.busy = false; model.operation = null; model.emit(); schedule(); }
     },
     async configure(settings) {
-      model.state = await api('configure', settings); model.error = null; model.emit();
+      const state = await api('configure', settings);
+      invalidateStatus(); model.state = state; model.error = null; model.emit();
     },
     async distros() { return api('distros'); },
     dispose() { disposed = true; revision++; clearTimer(timer); listeners.clear(); },
   };
+  function invalidateStatus() { statusEpoch++; refreshPromise = null; clearTimer(timer); }
   function schedule() {
     clearTimer(timer);
     if (!disposed && ['starting', 'running', 'stopping'].includes(model.state?.phase)) {
