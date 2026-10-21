@@ -1,4 +1,4 @@
-# dsh-desktop-host-switcher 0.1.0 Spec
+# dsh-desktop-host-switcher 0.1.1 Spec
 
 状态：首版实现规格。日期：2026-10-21。
 
@@ -6,13 +6,15 @@
 
 在 Windows DSH Desktop 中，通过一个右上角控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
 
-包名：`dsh-desktop-host-switcher`。首版适配 DeepSeek Harness `0.2.0-rc.2`。开发目录独立于 `dsh-wsl-native`，不修改原项目。
+包名：`dsh-desktop-host-switcher`。目标为 DeepSeek Harness Desktop；已按本机 `0.2.1-rc.2` 参考规范自查，容器 API 最初参考 `0.2.0-rc.2`，兼容性仍需真实运行确认。开发目录独立于 `dsh-wsl-native`，不修改原项目。
 
 ## 实现边界
 
 当前 Desktop 的 Host 地址、Cookie 和请求转发由 Electron 主进程持有，没有普通插件可调用的 Host 更换接口。本版使用官方 `window.dshDesktop.browser.acquire/release` 隔离容器显示完整 WSL Web UI；切换的是两个独立前端的可见性，不重绑原 Desktop UI 的连接。
 
-右上角控件注册到官方 `shell.overlay`，位于 Windows 标题栏下方。用户已允许在实现稳定性优先的前提下选择位置；不依赖 Logo DOM、私有 CSS 类或 MutationObserver。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏。本机界面保持挂载，隐藏时不可交互。
+右上角控件注册到官方 `shell.overlay`，位于 Windows 标题栏下方。用户已允许在实现稳定性优先的前提下选择位置。插件自己的根节点使用 manual popover 进入浏览器 top layer，不读取或改写 Logo、宿主列、其他插件 DOM 或全局层级。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏；本机界面保持挂载。焦点边界由插件自身组件处理。
+
+客户端声明 `immediately: true`，确保没有额外入口点击时也会激活右上角控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
 
 插件不安装或升级 DSH、Node、npm、WSL 发行版或其他插件；不修改两侧 DSH 配置、凭据、主题、会话、工作区；不提供模型工具、任意命令执行接口、文件桥或跨页面会话控制。插件自身的发行版、用户和启动命令偏好单独保存。
 
@@ -81,7 +83,7 @@
 | `open` | 返回当前所属实例的认证入口，仅供隔离容器加载 |
 | `stop` | 停止当前所属实例 |
 
-认证 URL/token 只保留在所属后端进程内存中，并在用户打开页面时短暂传给容器加载。官方容器没有写 Cookie 的接口，因此 token 仍会经过前端内存；不宣称凭据完全不进入 renderer。状态、偏好、日志、浏览器存储和包中不保存 token 或 Cookie，不读取/复制 Linux 模型账号文件。错误输出必须移除认证参数。
+认证 URL/token 只保留在所属后端进程内存中，并在每次容器挂载时临时取得、传给容器加载。前端页面状态只存实例标识，槽位卸载重挂时可重新获取入口，不依赖已消费的 token。官方容器没有写 Cookie 的接口，因此 token 仍会经过前端内存；不宣称凭据完全不进入 renderer。状态、偏好、日志、浏览器存储和包中不保存 token 或 Cookie，不读取/复制 Linux 模型账号文件。错误输出必须移除认证参数。
 
 页面导航限制在所属实例的精确 origin；外部 HTTP(S)链接交给外部浏览器。任何失败不关闭 Desktop 强制的 sandbox、contextIsolation 或 webSecurity，不使用 executeJavaScript 控制内部 DSH。
 
@@ -101,6 +103,9 @@ src/client.jsx         官方 slot 注册及 React 界面
 src/client-model.mjs   本机/WSL 选择与状态观察
 src/desktop-view.mjs   官方容器的创建、加载和释放
 src/client.css         插件自有组件样式
+src/locale.mjs         外层控件的语言资源
+locale/*.json          双语元数据和文案
+icon.svg               原创插件图标
 scripts/build.mjs      客户端构建
 test/                  生命周期、认证边界及隔离容器验证
 ```
@@ -119,3 +124,4 @@ test/                  生命周期、认证边界及隔离容器验证
 
 - 相邻项目 `dsh-wsl-native` 的 Desktop 容器技术；该项目为 MIT 许可，保留第三方声明。
 - 上游固定源码：`deepseek-ai/deepseek-harness@639ed015397290b3745d163aafe02ffee4aa3f84` 的 `apps/desktop/src/browser-guests.ts`、`preload-app.ts`、`packages/client/ui-layout/src/client/index.ts`。
+- 本机 `.dsh-plugin-reference` 内 `cordis-plugin-development` skill 及 Host/UI/实践/验证参考，详见 `reference-audit.md`。

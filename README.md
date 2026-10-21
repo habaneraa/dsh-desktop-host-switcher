@@ -2,7 +2,7 @@
 
 在 Windows DSH Desktop 右上角切换本机与 WSL Host。首次选择 WSL 时自动启动你已经安装的 Linux DSH Web，使用随机端口并自动进入认证页面。
 
-版本：`0.1.0`。接口适配依据为 DSH `0.2.0-rc.2`；真实 Desktop / WSL 验收留待用户测试，见 [验证记录](docs/validation.md)。
+版本：`0.1.1`。已对照本机 `0.2.1-rc.2` 插件参考规范自查，原始容器接口参考 DSH `0.2.0-rc.2`；真实 Desktop / WSL 验收留待用户测试，见 [验证记录](docs/validation.md)和[参考规范自查](docs/reference-audit.md)。
 
 插件通过 Desktop 官方隔离 webview 加载完整的 WSL Web UI。两边各自保留工作区、会话、配置、账号和主题。它不重新绑定原 Desktop UI 的 Host，不合并两边列表。
 
@@ -17,17 +17,17 @@
 
 ## 安装
 
-将 `dist/dsh-desktop-host-switcher-0.1.0.tgz` 安装到 Desktop profile。PowerShell 示例：
+将 `dist/dsh-desktop-host-switcher-0.1.1.tgz` 安装到 Desktop profile。PowerShell 示例：
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add 'C:\Downloads\dsh-desktop-host-switcher-0.1.0.tgz'
+& $cli plugin --profile desktop add 'C:\Downloads\dsh-desktop-host-switcher-0.1.1.tgz'
 ```
 
 也可以直接使用本开发目录的 WSL UNC 路径：
 
 ```powershell
-& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.0.tgz'
+& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.1.tgz'
 ```
 
 若 Desktop 已经运行，等待当前任务结束，再从托盘退出并重新打开以加载插件。无需安装到 WSL 的 DSH。
@@ -73,7 +73,7 @@ npm pack --pack-destination dist
 
 `npm test` 包含实际 Linux 监督进程与模拟 DSH 的生命周期测试，当前在 Linux / WSL 开发环境运行。它不会启动真实 DSH 或调用模型。
 
-`npm run test:ui -- --serve` 提供独立的浏览器界面样例，使用模拟 Host 和 iframe，不能替代真实 Electron 验收。
+`npm run test:ui` 只运行 React 控件行为单测，不作为已安装界面的视觉验收。插件的中英文文案跟随外层 Desktop 的语言，颜色使用宿主主题别名；这些设置不传入 WSL 页面。
 
 - [Spec](docs/spec.md)
 - [验证记录及手工测试步骤](docs/validation.md)
