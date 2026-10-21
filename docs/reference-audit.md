@@ -1,6 +1,6 @@
 # 本机插件参考规范自查
 
-日期：2026-10-21。修订版本：0.1.2。
+日期：2026-10-21。修订版本：0.1.3。
 
 参考目录：`C:\Users\fanfu\Documents\deepseek-harness\default-workspace\.dsh-plugin-reference`。参考包版本为 `0.2.1-rc.2`。
 
@@ -10,7 +10,7 @@
 
 参考目录不包含在线 Cordis Inspect 服务，也未包含所有包的 built lib 或模板 client.js。当前只能做文档、源码和分发检查，不能声称已在运行中的 Desktop 查询到 API 或验证过注册和显示。用户已明确将真实验收留给自己，本轮没有安装或启动真实 DSH。
 
-## 发现与处理
+## 0.1.1 自查发现与处理
 
 | 项目 | 发现 | 处理 |
 |---|---|---|
@@ -27,7 +27,7 @@
 
 ## 保留的范围
 
-`shell.overlay` 用于用户要求的窗口级切换控件和完整 WSL 页面，属于明确的浮层需求。webview 是用户选择的独立 DSH Host 客户端，不是插件自己提供的管理 HTML 页；外层控件仍由槽位中的 React 渲染。
+当前本机入口使用 `sidebar.footer.action`，由官方侧栏为其分配空间；菜单及完整 WSL 页面使用组件自身的 top layer 浮层，WSL 页面顶部为切换器保留专属区域。webview 是用户选择的独立 DSH Host 客户端，不是插件自己提供的管理 HTML 页；外层控件仍由槽位中的 React 渲染。
 
 本插件不增加模型工具。Host 切换属于视图交互，启动/停止和目标设置是用户对本机运行环境的直接管理，认证入口也仅供所属容器使用；本轮不扩展为 agent 可调用的跨系统执行能力。
 
@@ -48,6 +48,12 @@
 导航检查的范围也已修正文档：Electron webview 的 renderer 事件不能取消导航，检测后关闭容器不能被表述为请求前的严格 origin 隔离。依据为 [Electron webview 事件文档](https://www.electronjs.org/docs/latest/api/webview-tag#event-will-navigate)及项目已引用的[固定版本 Desktop 容器实现](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/apps/desktop/src/browser-guests.ts)。本版不为此增加自定义 preload、网络代理或 Electron 主进程桥。
 
 结构继续保留入口、路由、启动器、Linux 监督进程、客户端状态及视图几个职责。没有引入通用状态框架、多个目标管理、运行时安装、账号同步、文件桥或额外的 agent 执行工具。
+
+## 0.1.3 实测反馈修复
+
+用户反馈了启动时 `bash: line 1: exec: node: not found` 和右上角控件重叠。核对本机配置发现，默认 shell 为 Zsh，nvm 初始化位于 `.zshrc`，原固定 `bash -lc` 无法加载该环境。现改为读取所选 Linux 用户的默认 shell，以交互式登录模式初始化后启动监督进程；不增加 Node 路径设置或运行时搜索功能。
+
+本机入口从浮动右上角改为侧栏的 `sidebar.footer.action`，客户端依赖相应的 sidebar 包；该槽位的 `wide` 属性控制完整按钮与收起时的图标。菜单只读取自身按钮的几何位置，在按钮上方展开；WSL 模式在专属顶部栏内布局切换按钮。两项选择增加明确间隔，错误信息独立分区，保留页面复用及自身焦点边界。槽位依据是[固定源码的 sidebar contract](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-sidebar/src/client/contract/slots.ts)；未将源码核对或组件单测作为已安装界面的视觉证明。
 
 ## Git 与验证
 

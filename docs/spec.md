@@ -1,10 +1,10 @@
-# dsh-desktop-host-switcher 0.1.2 Spec
+# dsh-desktop-host-switcher 0.1.3 Spec
 
 状态：首版实现规格。日期：2026-10-21。
 
 ## 目标
 
-在 Windows DSH Desktop 中，通过一个右上角控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
+在 Windows DSH Desktop 中，通过侧栏底部控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
 
 包名：`dsh-desktop-host-switcher`。目标为 DeepSeek Harness Desktop；已按本机 `0.2.1-rc.2` 参考规范自查，容器 API 最初参考 `0.2.0-rc.2`，兼容性仍需真实运行确认。开发目录独立于 `dsh-wsl-native`，不修改原项目。
 
@@ -12,9 +12,9 @@
 
 当前 Desktop 的 Host 地址、Cookie 和请求转发由 Electron 主进程持有，没有普通插件可调用的 Host 更换接口。本版使用官方 `window.dshDesktop.browser.acquire/release` 隔离容器显示完整 WSL Web UI；切换的是两个独立前端的可见性，不重绑原 Desktop UI 的连接。
 
-右上角控件注册到官方 `shell.overlay`，位于 Windows 标题栏下方。用户已允许在实现稳定性优先的前提下选择位置。插件自己的根节点使用 manual popover 进入浏览器 top layer，不读取或改写 Logo、宿主列、其他插件 DOM 或全局层级。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏；本机界面保持挂载。焦点边界由插件自身组件处理。
+本机控件注册到官方 `sidebar.footer.action`，由侧栏布局分配空间；收起时显示紧凑图标，避免覆盖已有按钮。菜单根据自身按钮的位置向上展开；只有菜单及 WSL 页面使用 manual popover 进入浏览器 top layer，不读取或改写 Logo、宿主列、其他插件 DOM 或全局层级。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏；本机界面保持挂载。焦点边界由插件自身组件处理。
 
-客户端声明 `immediately: true`，确保没有额外入口点击时也会激活右上角控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
+客户端声明 `immediately: true`，确保没有额外入口点击时也会激活侧栏控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
 
 插件不安装或升级 DSH、Node、npm、WSL 发行版或其他插件；不修改两侧 DSH 配置、凭据、主题、会话、工作区；不提供模型工具、任意命令执行接口、文件桥或跨页面会话控制。插件自身的发行版、用户和启动命令偏好单独保存。
 
@@ -22,20 +22,20 @@
 
 - Windows DSH Desktop 提供官方浏览器容器接口。
 - WSL 2 中已经安装 Linux Node.js 和 DSH，并完成模型账号等配置。
-- Linux 登录 shell 可以找到 `node` 和 `dsh`；也可为 DSH 设置绝对可执行文件路径。
+- 所选 Linux 用户默认 shell（Bash / Zsh）的交互式登录环境可以找到 `node` 和 `dsh`；也可为 DSH 设置绝对可执行文件路径。
 - Windows 可以通过已有的 localhost 转发访问 WSL 监听的 `127.0.0.1`。插件不修改网络设置。
 
 ## 用户流程
 
 1. Desktop 启动时默认显示本机，不启动 WSL。
-2. 右上角显示当前 Host 按钮，展开后可以选择本机或 WSL，查看状态和修改启动偏好。
+2. 侧栏底部显示当前 Host 按钮，展开后可以选择本机或 WSL，查看状态和修改启动偏好。
 3. 首次选择 WSL 时，按保存的发行版、Linux 用户启动已安装的 DSH：
 
    ```text
-   wsl.exe [--distribution <distro>] [--user <user>] --cd ~ --exec bash -lc <固定启动脚本>
+   wsl.exe [--distribution <distro>] [--user <user>] --cd ~ --exec /bin/sh -c <固定引导脚本>
    ```
 
-   固定脚本启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
+   固定引导脚本通过 `getent passwd` 读取所选用户的默认 shell，以 `-ilc` 加载交互式登录环境，支持 rc 中的 nvm 等 PATH 初始化。profile 的 stdout 转向诊断通道，独立保留监督进程的 stdout 协议及 stdin EOF 清理。随后启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
 
    ```text
    dsh web --no-open --host 127.0.0.1 --port 0
