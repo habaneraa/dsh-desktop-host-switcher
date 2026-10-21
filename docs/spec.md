@@ -1,0 +1,121 @@
+# dsh-desktop-host-switcher 0.1.0 Spec
+
+状态：首版实现规格。日期：2026-10-21。
+
+## 目标
+
+在 Windows DSH Desktop 中，通过一个右上角控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
+
+包名：`dsh-desktop-host-switcher`。首版适配 DeepSeek Harness `0.2.0-rc.2`。开发目录独立于 `dsh-wsl-native`，不修改原项目。
+
+## 实现边界
+
+当前 Desktop 的 Host 地址、Cookie 和请求转发由 Electron 主进程持有，没有普通插件可调用的 Host 更换接口。本版使用官方 `window.dshDesktop.browser.acquire/release` 隔离容器显示完整 WSL Web UI；切换的是两个独立前端的可见性，不重绑原 Desktop UI 的连接。
+
+右上角控件注册到官方 `shell.overlay`，位于 Windows 标题栏下方。用户已允许在实现稳定性优先的前提下选择位置；不依赖 Logo DOM、私有 CSS 类或 MutationObserver。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏。本机界面保持挂载，隐藏时不可交互。
+
+插件不安装或升级 DSH、Node、npm、WSL 发行版或其他插件；不修改两侧 DSH 配置、凭据、主题、会话、工作区；不提供模型工具、任意命令执行接口、文件桥或跨页面会话控制。插件自身的发行版、用户和启动命令偏好单独保存。
+
+## 前置条件
+
+- Windows DSH Desktop 提供官方浏览器容器接口。
+- WSL 2 中已经安装 Linux Node.js 和 DSH，并完成模型账号等配置。
+- Linux 登录 shell 可以找到 `node` 和 `dsh`；也可为 DSH 设置绝对可执行文件路径。
+- Windows 可以通过已有的 localhost 转发访问 WSL 监听的 `127.0.0.1`。插件不修改网络设置。
+
+## 用户流程
+
+1. Desktop 启动时默认显示本机，不启动 WSL。
+2. 右上角显示当前 Host 按钮，展开后可以选择本机或 WSL，查看状态和修改启动偏好。
+3. 首次选择 WSL 时，按保存的发行版、Linux 用户启动已安装的 DSH：
+
+   ```text
+   wsl.exe [--distribution <distro>] [--user <user>] --cd ~ --exec bash -lc <固定启动脚本>
+   ```
+
+   固定脚本启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
+
+   ```text
+   dsh web --no-open --host 127.0.0.1 --port 0
+   ```
+
+4. 后端从所启动进程的输出识别 DSH 原生认证入口，检查 URL 为 `http://127.0.0.1:<非零端口>/?token=...`，等待 Windows localhost 可达。
+5. 前端申请官方 lease/partition，先挂载 `about:blank#<lease>`，初始化完成后加载认证入口。登录 Cookie 由该隔离容器保存。
+6. 切换到本机后，WSL 页面和进程继续存在。再次选择 WSL 复用同一页面与进程，保留该页面自己的草稿和预览状态。
+7. 用户可以明确停止本插件启动的 WSL Host。退出 Desktop Host或卸载插件时同样回收它。不接管用户在其他终端启动的 DSH。
+
+## 配置
+
+首版只管理一个 WSL 目标、一个所属实例。
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `distro` | 空 | WSL 默认发行版；界面可列出发行版并选择 |
+| `user` | 空 | 所选发行版默认 Linux 用户 |
+| `command` | `dsh` | Linux DSH 可执行文件名或绝对路径，不接受附加参数 |
+
+偏好保存于当前 Windows DSH profile 下的 `dsh-desktop-host-switcher/settings.json`；没有 profileContext 时使用当前 DSH_HOME 下的插件专有目录。运行或启动中禁止更换目标，先停止再修改。启动子进程不继承 Windows 的 DSH_HOME；Linux 登录 shell 自己设置的 DSH_HOME 保留。
+
+## 状态与并发
+
+后端状态：`idle → starting → running → stopping → idle`，失败进入 `error`。
+
+- 并发启动合并为同一个操作，不重复启动进程。
+- 后端拥有启动操作；页面刷新或切回本机不取消启动。
+- 启动期间停止会取消等待并关闭所属进程；迟到的 ready 事件不能恢复已停止实例。
+- 非预期退出清除认证入口并报告脱敏错误；不自动重启 Host。
+- 页面加载失败保留本机入口；重试只重新连接现有实例，不自动重放业务操作。
+- 正常停止先请求 Linux 监督进程终止 DSH 进程组；超时升级为强制终止。
+- 监督进程在父管道 EOF 时执行同样的清理，避免仅杀死 wsl.exe 后残留 DSH。
+
+## 认证与接口
+
+只注册精确的 DSH 已认证 `/api/dsh-desktop-host-switcher/*` 路由，经官方 `connection.rpc.call('/api', ...)` 调用。
+
+| 接口 | 内容 |
+|---|---|
+| `status` | 公开运行状态、非敏感偏好、实例标识和脱敏错误 |
+| `distros` | 读取 WSL 发行版列表，不启动 Linux DSH |
+| `configure` | 保存插件自身偏好 |
+| `start` | 按保存偏好开始启动，立即返回状态 |
+| `open` | 返回当前所属实例的认证入口，仅供隔离容器加载 |
+| `stop` | 停止当前所属实例 |
+
+认证 URL/token 只保留在所属后端进程内存中，并在用户打开页面时短暂传给容器加载。官方容器没有写 Cookie 的接口，因此 token 仍会经过前端内存；不宣称凭据完全不进入 renderer。状态、偏好、日志、浏览器存储和包中不保存 token 或 Cookie，不读取/复制 Linux 模型账号文件。错误输出必须移除认证参数。
+
+页面导航限制在所属实例的精确 origin；外部 HTTP(S)链接交给外部浏览器。任何失败不关闭 Desktop 强制的 sandbox、contextIsolation 或 webSecurity，不使用 executeJavaScript 控制内部 DSH。
+
+## WSL 侧依赖
+
+不需要安装本插件。完整 WSL Web UI 使用自己的原生文件接口、预览和系统打开功能。适配版本已有 WSL 路径经 `wslpath -w` 和 Explorer 打开的实现。Office 预览依赖 WSL DSH 自身的转换能力。原生 Desktop 目录选择器等 preload 功能不会自动传入 Web 容器。
+
+## 源码结构
+
+```text
+src/index.mjs          Cordis 宿主入口与生命周期
+src/routes.mjs         精确认证 RPC 路由
+src/launcher.mjs       单实例启动、状态、停止和偏好持久化
+src/wsl-supervisor.cjs Linux 固定命令监督、stdout 解析和 EOF 清理
+src/urls.mjs           认证入口验证及脱敏
+src/client.jsx         官方 slot 注册及 React 界面
+src/client-model.mjs   本机/WSL 选择与状态观察
+src/desktop-view.mjs   官方容器的创建、加载和释放
+src/client.css         插件自有组件样式
+scripts/build.mjs      客户端构建
+test/                  生命周期、认证边界及隔离容器验证
+```
+
+## 验收
+
+- 构建、语法检查、自动测试和 npm 包内容检查通过。
+- 启动命令固定为原生 DSH Web、loopback、自动端口、不打开浏览器。
+- 启动合并、启动失败、端口不可达、启动中停止、异常退出、EOF 清理均有行为测试。
+- 配置及 status 中没有认证入口；错误输出不泄露 token。
+- 容器测试覆盖先 about:blank 初始化、延迟 lease 释放、外部导航限制、切换复用和卸载释放。
+- UI 测试覆盖本机入口始终可用、启动/失败/停止状态、独立页面不做主题或会话同步。
+- 用实际 Windows Desktop 与 WSL 做最终联调时，需单独记录所用版本和结果；模拟容器测试不冒充真实 Electron 验收。
+
+## 参考
+
+- 相邻项目 `dsh-wsl-native` 的 Desktop 容器技术；该项目为 MIT 许可，保留第三方声明。
+- 上游固定源码：`deepseek-ai/deepseek-harness@639ed015397290b3745d163aafe02ffee4aa3f84` 的 `apps/desktop/src/browser-guests.ts`、`preload-app.ts`、`packages/client/ui-layout/src/client/index.ts`。

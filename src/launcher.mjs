@@ -1,0 +1,201 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { spawn, execFile } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
+import { launchUrl, redact, settingsOf } from './urls.mjs';
+
+const quote = text => "'" + text.replaceAll("'", "'\\''") + "'";
+const cancelled = () => new Error('WSL Host 启动已取消。');
+export function wslExecutable() {
+  return process.env.SystemRoot ? path.win32.join(process.env.SystemRoot, 'System32', 'wsl.exe') : 'wsl.exe';
+}
+export function wslArguments(settings, source) {
+  const payload = Buffer.from(JSON.stringify({ command: settings.command })).toString('base64');
+  const inner = `exec node -e ${quote(source)} ${quote(payload)} 1>&3 3>&-`;
+  return [...(settings.distro ? ['--distribution', settings.distro] : []), ...(settings.user ? ['--user', settings.user] : []),
+    '--cd', '~', '--exec', 'bash', '-c', `exec 3>&1; exec 1>&2; exec bash -lc ${quote(inner)}`];
+}
+export function childEnvironment(environment = process.env) {
+  const env = { ...environment };
+  delete env.DSH_HOME; delete env.ELECTRON_RUN_AS_NODE;
+  if (env.WSLENV) env.WSLENV = env.WSLENV.split(':').filter(item => !/^DSH_HOME(?:\/|$)/.test(item)).join(':');
+  return env;
+}
+export async function waitForHost(origin, signal, { timeoutMs = 15000, request = fetch } = {}) {
+  const until = Date.now() + timeoutMs;
+  do {
+    signal.throwIfAborted();
+    try {
+      const response = await request(origin, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]) });
+      await response.body?.cancel();
+      if (response.status < 500) return;
+    } catch { signal.throwIfAborted(); }
+    await new Promise(resolve => { const timer = setTimeout(done, 150); function done() { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); } signal.addEventListener('abort', done, { once: true }); });
+  } while (Date.now() < until);
+  throw new Error('WSL DSH 已启动，但 Windows localhost 尚不可达。请检查 WSL 本机端口转发。');
+}
+
+export class HostLauncher {
+  constructor(config = {}, dependencies = {}) {
+    this.platform = dependencies.platform ?? process.platform;
+    this.spawn = dependencies.spawn ?? spawn;
+    this.execFile = dependencies.execFile ?? execFile;
+    this.probe = dependencies.probe ?? waitForHost;
+    this.source = dependencies.source ?? fs.readFile(new URL('./wsl-supervisor.cjs', import.meta.url), 'utf8');
+    this.startupMs = dependencies.startupMs ?? 120000;
+    this.settingsFile = config.settingsFile ?? path.join(config.profileDir || process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'dsh-desktop-host-switcher', 'settings.json');
+    this.settings = settingsOf(config);
+    this.phase = 'idle'; this.error = null; this.current = null; this.starting = null; this.stopping = null; this.closed = false;
+    this.initialized = this.load();
+  }
+  async load() {
+    try { this.settings = settingsOf(JSON.parse(await fs.readFile(this.settingsFile, 'utf8'))); }
+    catch (error) { if (error.code !== 'ENOENT') this.error = '插件启动偏好无法读取，请重新保存设置。'; }
+  }
+  snapshot() {
+    return { supported: this.platform === 'win32', phase: this.phase, settings: { ...this.settings }, error: this.error,
+      instanceId: this.phase === 'running' ? this.current.id : null };
+  }
+  async configure(value) {
+    await this.initialized;
+    if (this.closed || !['idle', 'error'].includes(this.phase) || this.saving) throw new Error('请先停止 WSL Host，再修改启动设置。');
+    const settings = settingsOf(value);
+    this.saving = true;
+    const temp = this.settingsFile + '.' + randomUUID() + '.tmp';
+    try {
+      await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
+      await fs.writeFile(temp, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+      await fs.rename(temp, this.settingsFile);
+      this.settings = settings; this.error = null;
+      return this.snapshot();
+    } finally { this.saving = false; await fs.unlink(temp).catch(() => {}); }
+  }
+  async distros() {
+    if (this.platform !== 'win32') return [];
+    return new Promise((resolve, reject) => this.execFile(wslExecutable(), ['--list', '--quiet'],
+      { encoding: 'buffer', timeout: 10000, maxBuffer: 65536, windowsHide: true }, (error, stdout) => {
+        if (error) { reject(new Error('无法列出 WSL 发行版，请检查 WSL 是否已安装。')); return; }
+        const output = stdout.toString(stdout.includes(0) ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
+        resolve(output.split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^docker-desktop(?:-data)?$/i.test(line)));
+      }));
+  }
+  start() {
+    if (this.closed) return Promise.reject(new Error('插件已停止。'));
+    if (this.platform !== 'win32') return Promise.reject(new Error('此插件仅在 Windows DSH Desktop 启动 WSL Host。'));
+    if (this.stopping || this.saving) return Promise.reject(new Error('正在停止或保存设置，请稍后重试。'));
+    if (this.starting) return this.starting;
+    if (this.phase === 'running') return Promise.resolve(this.snapshot());
+    const run = { id: randomUUID(), controller: new AbortController(), child: null, url: null, exited: false };
+    this.current = run; this.phase = 'starting'; this.error = null;
+    const operation = this.launch(run).catch(async error => {
+      await this.terminate(run);
+      if (this.current === run && this.phase !== 'stopping') { this.phase = 'error'; this.error = redact(error.message); this.current = null; }
+      throw new Error(redact(error.message));
+    }).finally(() => { if (this.starting === operation) this.starting = null; });
+    this.starting = operation;
+    operation.catch(() => {});
+    return operation;
+  }
+  async launch(run) {
+    await this.initialized;
+    const source = await this.source;
+    run.controller.signal.throwIfAborted();
+    const child = run.child = this.spawn(wslExecutable(), wslArguments(this.settings, source), {
+      stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true, env: childEnvironment(),
+      cwd: process.env.SystemRoot || undefined,
+    });
+    run.closed = new Promise(resolve => child.once('close', (code) => {
+      run.exited = true; run.url = null; resolve();
+      if (this.current === run && this.phase === 'running') {
+        this.current = null; this.phase = 'error'; this.error = `WSL DSH 已退出（${code ?? '连接关闭'}）。可重新启动。`;
+      }
+    }));
+    const url = await this.readReady(run);
+    await this.probe(new URL(url).origin, run.controller.signal);
+    if (this.current !== run || run.exited || run.controller.signal.aborted) throw cancelled();
+    run.url = url; this.phase = 'running';
+    return this.snapshot();
+  }
+  readReady(run) {
+    const child = run.child, signal = run.controller.signal;
+    return new Promise((resolve, reject) => {
+      const decoder = new StringDecoder('utf8');
+      let pending = '', stderr = '', stderrPending = '', discardingStderr = false, settled = false;
+      const finish = (error, url) => {
+        if (settled) return; settled = true; clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        error ? reject(error) : resolve(url);
+      };
+      const abort = () => finish(cancelled());
+      const timer = setTimeout(() => finish(new Error('WSL DSH 启动超时。请在该 Linux 用户的登录环境检查 node 和 dsh。')), this.startupMs);
+      child.stderr.on('data', chunk => {
+        stderrPending += chunk.toString('utf8');
+        let end;
+        while ((end = stderrPending.indexOf('\n')) >= 0) {
+          const line = stderrPending.slice(0, end); stderrPending = stderrPending.slice(end + 1);
+          if (!discardingStderr && line.length <= 16384) stderr = (stderr + redact(line) + '\n').slice(-8192);
+          discardingStderr = false;
+        }
+        if (stderrPending.length > 16384) { stderrPending = ''; discardingStderr = true; }
+      });
+      child.stdin.on('error', () => {});
+      child.once('error', error => finish(new Error(`无法启动 WSL：${error.code || 'unknown'}。`)));
+      child.once('close', () => {
+        if (!discardingStderr) stderr += redact(stderrPending);
+        finish(new Error('WSL DSH 在就绪前退出。' + (stderr ? '\n' + stderr : '')));
+      });
+      child.stdout.on('data', chunk => {
+        pending += decoder.write(chunk);
+        let end;
+        while ((end = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, end); pending = pending.slice(end + 1);
+          if (line.length > 16384) { finish(new Error('WSL 启动响应超过上限。')); continue; }
+          try {
+            const event = JSON.parse(line);
+            if (event.type === 'ready' && !settled) finish(null, launchUrl(event.url));
+            if (event.type === 'error') finish(new Error(redact(event.message)));
+            if (event.type === 'exit' && !settled) finish(new Error(`Linux DSH 启动失败（${event.code ?? '中断'}）。\n${redact(event.message || '')}`));
+          } catch { finish(new Error('WSL 启动响应无效。')); }
+        }
+        if (pending.length > 16384) { pending = ''; finish(new Error('WSL 启动响应超过上限。')); }
+      });
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+    });
+  }
+  open() {
+    if (this.phase !== 'running' || !this.current?.url) throw new Error('WSL Host 尚未运行。');
+    return { instanceId: this.current.id, url: this.current.url };
+  }
+  terminate(run) {
+    if (run.ending) return run.ending;
+    run.ending = (async () => {
+      run.controller.abort(cancelled()); run.url = null;
+      if (!run.child || run.exited) return;
+      run.child.stdin.end('{"type":"stop"}\n');
+      let timer;
+      await Promise.race([run.closed, new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
+      clearTimeout(timer);
+      if (!run.exited) run.child.kill();
+    })();
+    return run.ending;
+  }
+  stop() {
+    if (this.stopping) return this.stopping;
+    const run = this.current;
+    if (!run) { this.phase = 'idle'; this.error = null; return Promise.resolve(this.snapshot()); }
+    this.phase = 'stopping';
+    const operation = (async () => {
+      await this.terminate(run);
+      await this.starting?.catch(() => {});
+      if (this.current === run) this.current = null;
+      this.phase = 'idle'; this.error = null;
+      return this.snapshot();
+    })().finally(() => { this.stopping = null; });
+    this.stopping = operation;
+    return operation;
+  }
+  async close() { this.closed = true; await this.stop(); }
+}

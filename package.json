@@ -1,0 +1,24 @@
+{
+  "name": "dsh-desktop-host-switcher",
+  "version": "0.1.0",
+  "description": "Switch between the local DSH Desktop and an automatically started WSL DSH Web host",
+  "type": "module",
+  "main": "src/index.mjs",
+  "exports": { ".": "./src/index.mjs", "./client": "./lib/client.js", "./package.json": "./package.json" },
+  "files": ["src", "lib", "cordis.patch.yml", "README.md", "docs", "LICENSE", "THIRD_PARTY_NOTICES.md"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test --test-timeout=15000 test/*.test.mjs",
+    "test:ui": "node scripts/ui-smoke.mjs",
+    "test:package": "node scripts/package-check.mjs",
+    "prepack": "npm run build && npm run check"
+  },
+  "engines": { "node": "^22.19.0 || >=24.0.0" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-connection", "@deepseek-ai/dsh-client-ui-layout"] }
+  },
+  "devDependencies": { "esbuild": "0.25.12", "react": "18.3.1", "react-dom": "18.3.1", "jsdom": "26.1.0" },
+  "license": "MIT"
+}
