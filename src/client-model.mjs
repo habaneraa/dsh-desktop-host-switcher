@@ -2,7 +2,7 @@ import { redact } from './urls.mjs';
 
 export function createClientModel(api, { setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const listeners = new Set();
-  let disposed = false, timer, refreshPromise, revision = 0, statusEpoch = 0;
+  let disposed = false, timer, refreshPromise, revision = 0, statusEpoch = 0, autoStartChecked = false;
   const model = {
     state: null, selected: 'local', entry: null, viewPhase: 'idle', error: null, busy: false, operation: null,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -15,7 +15,12 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
         model.state = state;
         if (model.entry && state.instanceId !== model.entry.instanceId) { model.entry = null; model.viewPhase = 'idle'; }
         if (state.phase === 'error') model.error = state.error;
-        model.emit(); schedule(); return state;
+        model.emit(); schedule();
+        if (!autoStartChecked) {
+          autoStartChecked = true;
+          if (state.supported && state.settings.defaultHost) void model.wsl();
+        }
+        return state;
       }).finally(() => { if (refreshPromise === operation) refreshPromise = null; });
       refreshPromise = operation;
       return operation;
@@ -68,6 +73,7 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
       invalidateStatus(); model.state = state; model.error = null; model.emit();
     },
     async distros() { return api('distros'); },
+    async installation(settings) { return api('installation', settings); },
     dispose() { disposed = true; revision++; clearTimer(timer); listeners.clear(); },
   };
   function invalidateStatus() { statusEpoch++; refreshPromise = null; clearTimer(timer); }

@@ -8,6 +8,16 @@ import { launchUrl, redact, settingsOf } from './urls.mjs';
 
 const quote = text => "'" + text.replaceAll("'", "'\\''") + "'";
 const cancelled = () => new Error('WSL Host 启动已取消。');
+const versionProbe = `const { execFileSync } = require('node:child_process');
+const { command } = JSON.parse(Buffer.from(process.argv[1], 'base64').toString());
+try {
+  const version = execFileSync(command, ['--version'], { encoding: 'utf8', timeout: 10000, maxBuffer: 16384, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  if (!version) throw new Error('Empty version');
+  process.stdout.write(JSON.stringify({ installed: true, version }));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+  process.stdout.write(JSON.stringify({ installed: false, version: null }));
+}`;
 export function wslExecutable() {
   return process.env.SystemRoot ? path.win32.join(process.env.SystemRoot, 'System32', 'wsl.exe') : 'wsl.exe';
 }
@@ -101,6 +111,20 @@ export class HostLauncher {
         if (error) { reject(new Error('无法列出 WSL 发行版，请检查 WSL 是否已安装。')); return; }
         const output = stdout.toString(stdout.includes(0) ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
         resolve(output.split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^docker-desktop(?:-data)?$/i.test(line)));
+      }));
+  }
+  async installation(value) {
+    if (this.closed || this.platform !== 'win32') throw new Error('此检查仅适用于 Windows DSH Desktop 的 WSL 环境。');
+    const settings = settingsOf(value);
+    return new Promise((resolve, reject) => this.execFile(wslExecutable(), wslArguments(settings, versionProbe),
+      { encoding: 'utf8', timeout: 30000, maxBuffer: 65536, windowsHide: true, env: childEnvironment(), cwd: process.env.SystemRoot || undefined },
+      (error, stdout) => {
+        if (error) { reject(new Error('无法检查 DSH 版本，请检查 WSL 发行版、用户、Node.js 环境和可执行文件。')); return; }
+        try {
+          const result = JSON.parse(stdout);
+          if (result.installed) result.version = redact(result.version).slice(0, 200);
+          resolve(result);
+        } catch { reject(new Error('DSH 版本检查响应无效。')); }
       }));
   }
   start() {

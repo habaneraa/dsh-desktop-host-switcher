@@ -19,7 +19,7 @@ try {
   assert.equal(manifest.name, 'dsh-desktop-host-switcher');
   assert.equal(manifest.version, local.version);
   assert.equal(manifest.dsh.client.immediately, true);
-  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'));
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'));
   assert.equal(manifest.exports['./locale/*.json'], './locale/*.json');
   for (const locale of ['en', 'zh']) {
     const resource = JSON.parse(await fs.readFile(path.join(packageRoot, 'locale', locale + '.json'), 'utf8'));

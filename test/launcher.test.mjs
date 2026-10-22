@@ -79,6 +79,39 @@ test('Windows discovery forwards only verified interop helpers and one VS Code C
   assert.deepEqual(await windowsInteropDirectories({}, async () => false), []);
 });
 
+test('installation checks use draft distro/user and the login shell, report versions or missing commands without launching a Host', async t => {
+  if (!await fs.access('/bin/zsh').then(() => true, () => false)) { t.skip('requires Linux zsh'); return; }
+  let directory, captured;
+  const result = await launcher(t, undefined, { execFile: (file, args, options, callback) => {
+    captured = { file, args, options };
+    const command = args.slice(args.indexOf('--exec') + 1);
+    return execFile(command[0], command.slice(1), { ...options,
+      cwd: directory, env: { ...options.env, PATH: `${directory}/bin:/usr/bin:/bin`, ZDOTDIR: directory } }, callback);
+  } });
+  directory = result.directory;
+  const bin = path.join(directory, 'bin');
+  await fs.mkdir(bin);
+  await fs.writeFile(path.join(bin, 'getent'), '#!/bin/sh\nprintf "fixture:x:1000:1000::/unused:/bin/zsh\\n"\n', { mode: 0o755 });
+  const nodeDirectory = "'" + path.dirname(process.execPath).replaceAll("'", "'\\''") + "'";
+  await fs.writeFile(path.join(directory, '.zshrc'), `export PATH='${bin}':${nodeDirectory}:$PATH\nprintf "profile noise\\n"\n`);
+  const executable = path.join(bin, 'dsh');
+  await fs.writeFile(executable, '#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = --version ] || exit 9\nprintf "9.8.7-fixture\\n"\n', { mode: 0o755 });
+  const settings = { distro: 'Other distro', user: 'other-user', command: 'dsh' };
+  assert.deepEqual(await result.host.installation(settings), { installed: true, version: '9.8.7-fixture' });
+  assert.deepEqual(captured.args.slice(0, 4), ['--distribution', 'Other distro', '--user', 'other-user']);
+  assert.equal(captured.options.windowsHide, true); assert.equal(captured.options.env.DSH_HOME, undefined);
+  assert.equal(result.host.snapshot().phase, 'idle'); assert.equal(result.processes.length, 0);
+  assert.notEqual(result.host.snapshot().settings.distro, settings.distro);
+  const unusual = path.join(directory, "dsh'$(touch injected)");
+  await fs.copyFile(executable, unusual);
+  assert.deepEqual(await result.host.installation({ ...settings, command: unusual }), { installed: true, version: '9.8.7-fixture' });
+  assert.equal(await fs.stat(path.join(directory, 'injected')).catch(() => null), null);
+  assert.deepEqual(await result.host.installation({ ...settings, command: 'dsh-not-installed-fixture' }), { installed: false, version: null });
+  await fs.writeFile(executable, '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  await assert.rejects(result.host.installation(settings), /无法检查 DSH 版本/);
+  await assert.rejects(result.host.installation({ command: 'dsh --version' }), /不要附加参数/);
+});
+
 test('interop paths are appended after shell initialization without replacing Linux Node or executing path data', async t => {
   if (!await fs.access('/bin/zsh').then(() => true, () => false)) { t.skip('requires Linux zsh'); return; }
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-switcher-interop-'));

@@ -14,8 +14,9 @@ export function redact(value) {
 }
 
 export function settingsOf(value = {}) {
-  const result = { distro: value.distro ?? '', user: value.user ?? '', command: value.command ?? 'dsh' };
-  for (const [key, input] of Object.entries(result)) {
+  const result = { defaultHost: value.defaultHost === true, distro: value.distro ?? '', user: value.user ?? '', command: value.command ?? 'dsh' };
+  for (const key of ['distro', 'user', 'command']) {
+    const input = result[key];
     if (typeof input !== 'string' || input.length > (key === 'command' ? 4096 : 200) ||
         /[\x00-\x1f\x7f]/.test(input) || input.startsWith('-') || input !== input.trim()) {
       throw new Error('发行版、用户或 DSH 启动命令无效。');

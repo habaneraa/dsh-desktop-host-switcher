@@ -1,10 +1,10 @@
-# dsh-desktop-host-switcher 0.1.4 Spec
+# dsh-desktop-host-switcher 0.1.5 Spec
 
 状态：实现规格。日期：2026-10-22。
 
 ## 目标
 
-在 Windows DSH Desktop 中，通过侧栏底部控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
+在 Windows DSH Desktop 中，通过左上角标题栏控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
 
 包名：`dsh-desktop-host-switcher`。目标为 DeepSeek Harness Desktop；已按本机 `0.2.1-rc.2` 参考规范自查，容器 API 最初参考 `0.2.0-rc.2`，兼容性仍需真实运行确认。开发目录独立于 `dsh-wsl-native`，不修改原项目。
 
@@ -12,7 +12,9 @@
 
 当前 Desktop 的 Host 地址、Cookie 和请求转发由 Electron 主进程持有，没有普通插件可调用的 Host 更换接口。本版使用官方 `window.dshDesktop.browser.acquire/release` 隔离容器显示完整 WSL Web UI；切换的是两个独立前端的可见性，不重绑原 Desktop UI 的连接。
 
-本机控件注册到官方 `sidebar.footer.action`，由侧栏布局分配空间；收起时显示紧凑图标，避免覆盖已有按钮。菜单根据自身按钮的位置向上展开；只有菜单及 WSL 页面使用 manual popover 进入浏览器 top layer，不读取或改写 Logo、宿主列、其他插件 DOM 或全局层级。WSL 模式覆盖整个应用内容区，保留自己的侧栏及文件预览，外层保留 Host 切换栏；本机界面保持挂载。焦点边界由插件自身组件处理。
+控件注册到官方 `shell.overlay`，客户端依赖布局包。一个共用按钮固定在 Windows 标题栏，左侧保留侧栏开关和收起时的新建会话位置，右侧为“应用／编辑”。采用无边框透明按钮，保留本机显示器／WSL 终端图标和当前 Host 名称；不显示下拉箭头，WSL 实例状态点放在菜单的 WSL 选项内。菜单根据自身按钮的位置向下展开；按钮、菜单及 WSL 页面使用组件自身的 manual popover 进入浏览器 top layer。WSL 页面从标题栏下缘开始，不再额外占用切换栏；本机界面保持挂载。焦点边界由插件自身组件处理。
+
+样式只在 Windows 主文档存在本插件时，通过 `html[data-windows-titlebar]:root:has(.dsh-host-switcher)` 将 `--dsh-windows-menu-start` 设为 `164px`，为固定在 `84..156px` 的 Host 按钮让位；侧栏开关 `12..40px` 和新建会话 `48..76px` 保留。该规则随组件卸载移除，恢复上游原有菜单起点；不查询、搬移或改写菜单 shadow DOM、宿主列及其他插件节点。该几何依赖当前 Desktop 实现，升级后需复核。
 
 客户端声明 `immediately: true`，确保没有额外入口点击时也会激活侧栏控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
 
@@ -27,8 +29,8 @@
 
 ## 用户流程
 
-1. Desktop 启动时默认显示本机，不启动 WSL。
-2. 侧栏底部显示当前 Host 按钮，展开后可以选择本机或 WSL，查看状态和修改启动偏好。
+1. Desktop 启动时默认显示本机；启动设置中打开“将 WSL host 设为默认”后，下一次启动会自动启动并显示 WSL Host。
+2. 左上角标题栏显示当前 Host 按钮，本机和 WSL 使用同一位置；展开后可以选择本机或 WSL，查看状态和修改启动偏好。
 3. 首次选择 WSL 时，按保存的发行版、Linux 用户启动已安装的 DSH：
 
    ```text
@@ -55,6 +57,9 @@
 | `distro` | 空 | WSL 默认发行版；界面可列出发行版并选择 |
 | `user` | 空 | 所选发行版默认 Linux 用户 |
 | `command` | `dsh` | Linux DSH 可执行文件名或绝对路径，不接受附加参数 |
+| `defaultHost` | `false` | 已检查到当前 DSH 可执行文件及版本后可启用；下一次 Desktop 启动时自动选择并启动 WSL Host |
+
+启动设置中的可执行文件默认实际填入 `dsh`；清空后离开输入框或保存时也使用 `dsh`。打开设置、修改发行版／用户／命令时，等待 400ms 后自动向 `installation` 查询当前草稿；仅执行所选用户交互式登录环境下的 `<command> --version`，不保存草稿、不启动 Host。只有当前草稿检测到 DSH 且返回非空版本号时，才允许启用或关闭 `defaultHost`；保存按钮会一并持久化该设置。不存在命令时返回未安装状态；WSL、Node.js、非零退出或超时等检查失败单独提示。切换目标、关闭菜单或卸载时丢弃旧响应，避免旧版本覆盖当前检查结果。
 
 偏好保存于当前 Windows DSH profile 下的 `dsh-desktop-host-switcher/settings.json`；没有 profileContext 时使用当前 DSH_HOME 下的插件专有目录。运行或启动中禁止更换目标，先停止再修改。启动子进程不继承 Windows 的 DSH_HOME；Linux 登录 shell 自己设置的 DSH_HOME 保留。
 
@@ -81,6 +86,7 @@
 | `status` | 公开运行状态、非敏感偏好、实例标识和脱敏错误 |
 | `distros` | 读取 WSL 发行版列表，不启动 Linux DSH |
 | `configure` | 保存插件自身偏好 |
+| `installation` | 按传入草稿设置查询 WSL DSH 安装版本，仅执行 `--version` |
 | `start` | 按保存偏好开始启动，立即返回状态 |
 | `open` | 返回当前所属实例的认证入口，仅供隔离容器加载 |
 | `stop` | 停止当前所属实例 |

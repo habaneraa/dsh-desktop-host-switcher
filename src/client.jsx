@@ -14,14 +14,12 @@ function MonitorIcon({ linux = false }) {
   </svg>;
 }
 
-function HostButton({ remote, compact = false, phase, buttonRef, expanded, onClick, t }) {
-  return <button className="dsh-host-switcher-trigger" ref={buttonRef} data-compact={compact || undefined}
+function HostButton({ remote, buttonRef, expanded, onClick, t }) {
+  return <button className="dsh-host-switcher-trigger" ref={buttonRef}
     aria-label={t('switchHost') + ': ' + t(remote ? 'wsl' : 'local')} title={t(remote ? 'wsl' : 'local')}
     aria-haspopup="dialog" aria-expanded={expanded} onClick={onClick}>
     <MonitorIcon linux={remote} />
-    {!compact && <span>{t(remote ? 'wsl' : 'local')}</span>}
-    <span className="dsh-host-switcher-dot" data-state={phase || 'idle'} />
-    {!compact && <span aria-hidden="true">⌄</span>}
+    <span>{t(remote ? 'wsl' : 'local')}</span>
   </button>;
 }
 
@@ -37,65 +35,78 @@ function GuestView({ model, entry, bridge, t }) {
   return <div className="dsh-host-switcher-guest" ref={ref} />;
 }
 
-export function HostSwitcher({ model, bridge, wide = true, t = translate() }) {
+export function HostSwitcher({ model, bridge, t = translate() }) {
   const [, render] = useState(0), [expanded, setExpanded] = useState(false), [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null), [distros, setDistros] = useState([]), [settingsError, setSettingsError] = useState(null), [saving, setSaving] = useState(false);
   const [menuStyle, setMenuStyle] = useState({});
-  const root = useRef(null), trigger = useRef(null), remoteTrigger = useRef(null), menu = useRef(null), wasRemote = useRef(false);
+  const [installation, setInstallation] = useState(null);
+  const root = useRef(null), trigger = useRef(null), menu = useRef(null), wasRemote = useRef(false);
   const state = model.state, remote = model.selected === 'wsl';
-  const activeTrigger = () => remote ? remoteTrigger.current : trigger.current;
   useEffect(() => model.subscribe(() => render(value => value + 1)), [model]);
   useEffect(() => {
     if (!expanded) return;
-    const outside = event => { if (!menu.current?.contains(event.target) && !activeTrigger()?.contains(event.target)) setExpanded(false); };
-    const escape = event => { if (event.key === 'Escape') { setExpanded(false); activeTrigger()?.focus(); } };
+    const outside = event => { if (!menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setExpanded(false); };
+    const escape = event => { if (event.key === 'Escape') { setExpanded(false); trigger.current?.focus(); } };
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
-  }, [expanded, remote]);
+  }, [expanded]);
+  useEffect(() => {
+    if (!expanded || !editing || !draft) return;
+    let cancelled = false;
+    setInstallation({ phase: 'checking' });
+    const launchSettings = { distro: draft.distro, user: draft.user, command: draft.command || 'dsh' };
+    const settingsKey = JSON.stringify(launchSettings);
+    const timer = setTimeout(() => {
+      void model.installation(launchSettings).then(result => {
+        if (!cancelled) setInstallation({ phase: result.installed ? 'installed' : 'missing', version: result.version, settingsKey });
+      }, error => { if (!cancelled) setInstallation({ phase: 'error', error: error.message, settingsKey }); });
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [model, expanded, editing, draft?.distro, draft?.user, draft?.command]);
   useLayoutEffect(() => {
     const element = root.current;
-    if (remote || expanded) element.showPopover();
-    else element.hidePopover();
-  }, [remote, expanded]);
-  useLayoutEffect(() => { const element = root.current; return () => element.hidePopover(); }, []);
+    element.showPopover();
+    return () => element.hidePopover();
+  }, []);
   useLayoutEffect(() => {
-    if (remote || wasRemote.current) activeTrigger()?.focus();
+    if (remote || wasRemote.current) trigger.current?.focus();
     wasRemote.current = remote;
   }, [remote]);
   useLayoutEffect(() => {
     if (!expanded) return;
     const position = () => {
-      const rect = activeTrigger().getBoundingClientRect();
+      const rect = trigger.current.getBoundingClientRect();
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - 332));
-      setMenuStyle(remote
-        ? { left, top: rect.bottom + 8, maxHeight: Math.max(0, window.innerHeight - rect.bottom - 20) }
-        : { left, bottom: window.innerHeight - rect.top + 8, maxHeight: Math.max(0, rect.top - 20) });
+      setMenuStyle({ left, top: rect.bottom + 8, maxHeight: Math.max(0, window.innerHeight - rect.bottom - 20) });
     };
     position(); window.addEventListener('resize', position);
     return () => window.removeEventListener('resize', position);
-  }, [expanded, remote, wide]);
+  }, [expanded]);
   const configurable = state && ['idle', 'error'].includes(state.phase) && !model.busy;
+  const currentSettingsKey = draft && JSON.stringify({ distro: draft.distro, user: draft.user, command: draft.command || 'dsh' });
+  const canUseWslAsDefault = state?.supported && installation?.settingsKey === currentSettingsKey &&
+    installation.phase === 'installed' && typeof installation.version === 'string' && installation.version.length > 0;
   const chooseWsl = () => { setExpanded(false); void model.wsl(); };
   const toggleMenu = () => { setExpanded(value => !value); void model.refresh().catch(() => {}); };
   const settings = async () => {
-    setEditing(value => !value); setSettingsError(null); setDraft({ ...state.settings });
+    setEditing(value => !value); setSettingsError(null); setDraft({ ...state.settings, command: state.settings.command || 'dsh' });
     try { setDistros(await model.distros()); }
     catch (error) { setSettingsError(error.message); }
   };
   const save = async event => {
     event.preventDefault(); setSaving(true); setSettingsError(null);
-    try { await model.configure(draft); setEditing(false); }
+    try { await model.configure({ ...draft, command: draft.command || 'dsh' }); setEditing(false); }
     catch (error) { setSettingsError(error.message); }
     finally { setSaving(false); }
   };
   return <div className="dsh-host-switcher">
     <style>{styles}</style>
-    <div className="dsh-host-switcher-dock" hidden={remote}>
-      <HostButton remote={false} compact={!wide} phase={state?.phase} buttonRef={trigger} expanded={expanded} onClick={toggleMenu} t={t} />
-    </div>
     <div className="dsh-host-switcher-layer" ref={root} popover="manual" role={remote ? 'dialog' : undefined}
       aria-modal={remote || undefined} aria-label={remote ? t('surface') : undefined}>
-      {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => remoteTrigger.current?.focus()} />}
+      {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => trigger.current?.focus()} />}
+      <div className="dsh-host-switcher-dock">
+        <HostButton remote={remote} buttonRef={trigger} expanded={expanded} onClick={toggleMenu} t={t} />
+      </div>
       {expanded && <div className="dsh-host-switcher-menu" style={menuStyle} ref={menu} role="dialog" aria-label={t('switchHost')}>
         <div className="dsh-host-switcher-heading"><strong>{t('environment')}</strong><span>Host</span></div>
         <div className="dsh-host-switcher-choices">
@@ -103,7 +114,7 @@ export function HostSwitcher({ model, bridge, wide = true, t = translate() }) {
             <MonitorIcon /><span><strong>{t('local')}</strong><small>{t('localDescription')}</small></span><span aria-hidden="true">{!remote ? '✓' : ''}</span>
           </button>
           <button className="dsh-host-switcher-choice" aria-pressed={remote} onClick={chooseWsl} disabled={!state?.supported || model.operation === 'stop'}>
-            <MonitorIcon linux /><span><strong>{t('wsl')}</strong><small>{state?.settings.distro || t('defaultDistro')} · {t(state?.phase ? 'status.' + state.phase : 'checking')}</small></span><span aria-hidden="true">{remote ? '✓' : ''}</span>
+            <MonitorIcon linux /><span><strong>{t('wsl')}</strong><small className="dsh-host-switcher-status"><span className="dsh-host-switcher-dot" data-state={state?.phase || 'idle'} aria-hidden="true" />{state?.settings.distro || t('defaultDistro')} · {t(state?.phase ? 'status.' + state.phase : 'checking')}</small></span><span aria-hidden="true">{remote ? '✓' : ''}</span>
           </button>
         </div>
         {model.error && <p className="dsh-host-switcher-error" role="alert">{model.error}</p>}
@@ -112,12 +123,23 @@ export function HostSwitcher({ model, bridge, wide = true, t = translate() }) {
           {['starting', 'running', 'stopping'].includes(state?.phase) && <button onClick={() => void model.stop()} disabled={model.operation === 'stop'}>{t('stop')}</button>}
         </div>
         {editing && draft && <form className="dsh-host-switcher-settings" onSubmit={save}>
+          <div className="dsh-host-switcher-default-row">
+            <span>{t('defaultHost')}</span>
+            <button className="dsh-host-switcher-switch" type="button" role="switch" aria-label={t('defaultHost')}
+              aria-checked={draft.defaultHost === true} disabled={!canUseWslAsDefault || saving || !configurable}
+              onClick={() => setDraft({ ...draft, defaultHost: !draft.defaultHost })}>
+              <span />
+            </button>
+          </div>
           <label>{t('distro')}<select name="distro" value={draft.distro} onChange={event => setDraft({ ...draft, distro: event.target.value })} disabled={saving || !configurable}>
             <option value="">{t('defaultDistro')}</option>
             {[...new Set([...distros, ...(draft.distro ? [draft.distro] : [])])].map(distro => <option key={distro}>{distro}</option>)}
           </select></label>
           <label>{t('user')}<input name="user" value={draft.user} placeholder={t('defaultUser')} onChange={event => setDraft({ ...draft, user: event.target.value })} disabled={saving || !configurable} /></label>
-          <label>{t('command')}<input name="command" value={draft.command} placeholder="dsh" onChange={event => setDraft({ ...draft, command: event.target.value })} disabled={saving || !configurable} /></label>
+          <label>{t('command')}<input name="command" value={draft.command} onChange={event => setDraft({ ...draft, command: event.target.value })} onBlur={() => { if (!draft.command) setDraft({ ...draft, command: 'dsh' }); }} disabled={saving || !configurable} /></label>
+          <p className="dsh-host-switcher-installation" role="status" title={installation?.error}>
+            <span>{t('installation')}</span><span>{installation?.phase === 'installed' ? installation.version : t('installation.' + (installation?.phase || 'checking'))}</span>
+          </p>
           <p>{t('settingsHelp')}</p>
           {settingsError && <p className="dsh-host-switcher-error" role="alert">{settingsError}</p>}
           <button className="dsh-host-switcher-primary" type="submit" disabled={saving || !configurable}>{t(saving ? 'saving' : 'save')}</button>
@@ -125,10 +147,6 @@ export function HostSwitcher({ model, bridge, wide = true, t = translate() }) {
       </div>}
       {(remote || model.entry) && <section className="dsh-host-switcher-surface" aria-label={t('surface')} aria-hidden={!remote} inert={!remote ? '' : undefined}
         style={{ visibility: remote ? 'visible' : 'hidden', pointerEvents: remote ? 'auto' : 'none' }}>
-        <header className="dsh-host-switcher-bar">
-          <div className="dsh-host-switcher-identity"><MonitorIcon linux /><strong>{t('environment')}</strong><small>{state?.settings.distro || t('defaultDistro')}</small></div>
-          <HostButton remote phase={state?.phase} buttonRef={remoteTrigger} expanded={expanded} onClick={toggleMenu} t={t} />
-        </header>
         <div className="dsh-host-switcher-body">
           {model.entry && <GuestView model={model} entry={model.entry} bridge={bridge} t={t} />}
           {model.viewPhase !== 'ready' && <div className="dsh-host-switcher-placeholder" role="status">
@@ -141,14 +159,14 @@ export function HostSwitcher({ model, bridge, wide = true, t = translate() }) {
           </div>}
         </div>
       </section>}
-      {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => remoteTrigger.current?.focus()} />}
+      {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => trigger.current?.focus()} />}
     </div>
   </div>;
 }
 
 export function apply(ctx) {
   const bridge = window.dshDesktop?.browser;
-  if (location.origin !== 'dsh-app://app' || !bridge?.acquire || !bridge?.release) return;
+  if (location.origin !== 'dsh-app://app' || !document.documentElement.hasAttribute('data-windows-titlebar') || !bridge?.acquire || !bridge?.release) return;
   const api = async (endpoint, payload = {}) => {
     const result = await ctx.connection.rpc.call('/api', `${PANEL}/${endpoint}`, payload);
     if (!result.ok) throw new Error(result.error?.message || ctx.locale.bind(LOCALE)('requestFailed'));
@@ -156,7 +174,7 @@ export function apply(ctx) {
   };
   const model = createClientModel(api);
   ctx.effect(() => ctx.locale.register(LOCALE, dictionaries));
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: PANEL, order: 100, locale: LOCALE }, props => <HostSwitcher model={model} bridge={bridge} wide={props.wide} t={props.t} />));
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: PANEL, order: 100, locale: LOCALE }, props => <HostSwitcher model={model} bridge={bridge} t={props.t} />));
   ctx.effect(() => ctx.on('connection/reset', () => { void model.refresh().catch(() => {}); }));
   ctx.effect(() => () => model.dispose());
   void model.refresh().catch(error => { model.error = error.message; model.emit(); });
