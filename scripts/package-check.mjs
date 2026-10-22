@@ -17,6 +17,7 @@ try {
   const packageRoot = path.join(root, 'package');
   const manifest = JSON.parse(await fs.readFile(path.join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-desktop-host-switcher');
+  assert.equal(manifest.version, local.version);
   assert.equal(manifest.dsh.client.immediately, true);
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar'));
   assert.equal(manifest.exports['./locale/*.json'], './locale/*.json');

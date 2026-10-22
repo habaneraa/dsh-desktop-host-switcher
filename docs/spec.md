@@ -1,6 +1,6 @@
-# dsh-desktop-host-switcher 0.1.3 Spec
+# dsh-desktop-host-switcher 0.1.4 Spec
 
-状态：首版实现规格。日期：2026-10-21。
+状态：实现规格。日期：2026-10-22。
 
 ## 目标
 
@@ -35,7 +35,7 @@
    wsl.exe [--distribution <distro>] [--user <user>] --cd ~ --exec /bin/sh -c <固定引导脚本>
    ```
 
-   固定引导脚本通过 `getent passwd` 读取所选用户的默认 shell，以 `-ilc` 加载交互式登录环境，支持 rc 中的 nvm 等 PATH 初始化。profile 的 stdout 转向诊断通道，独立保留监督进程的 stdout 协议及 stdin EOF 清理。随后启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
+   固定引导脚本通过 `getent passwd` 读取所选用户的默认 shell，以 `-ilc` 加载交互式登录环境，支持 rc 中的 nvm 等 PATH 初始化。Windows 端只收集存在的 Explorer、PowerShell 目录，以及 Windows PATH 或标准安装位置中存在的 VS Code CLI；在 profile 初始化后用 `wslpath -u` 转换，发行版内目录存在时追加到此进程 PATH，保留原有 Linux PATH 的优先级。profile 的 stdout 转向诊断通道，独立保留监督进程的 stdout 协议及 stdin EOF 清理。随后启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
 
    ```text
    dsh web --no-open --host 127.0.0.1 --port 0
@@ -91,7 +91,9 @@
 
 ## WSL 侧依赖
 
-不需要安装本插件。完整 WSL Web UI 使用自己的原生文件接口、预览和系统打开功能。适配版本已有 WSL 路径经 `wslpath -w` 和 Explorer 打开的实现。Office 预览依赖 WSL DSH 自身的转换能力。原生 Desktop 目录选择器等 preload 功能不会自动传入 Web 容器。
+不需要在 WSL 安装本插件。完整 WSL Web UI 使用自己的原生文件接口、预览和系统打开功能。DSH `0.2.1-rc.2` 已有 Windows 文件关联查询、WSL 路径经 `wslpath -w` 和 Explorer 打开的实现；本插件仅补充所属进程查找这些工具的环境，不增加文件桥。Office 预览依赖 WSL DSH 自身的转换能力。原生 Desktop 目录选择器等 preload 功能不会自动传入 Web 容器。
+
+原 DSH 的目录应用列表在 Linux 下仍选择 `xdg-open`。独立插件 `dsh-wsl-directory-opener` 通过官方槽位与 Session API 提供 Explorer 单按钮；切换器不再分发 DSH 后端源码补丁。
 
 ## 源码结构
 

@@ -1,6 +1,6 @@
 # 本机插件参考规范自查
 
-日期：2026-10-21。修订版本：0.1.3。
+日期：2026-10-22。修订版本：0.1.4。
 
 参考目录：`C:\Users\fanfu\Documents\deepseek-harness\default-workspace\.dsh-plugin-reference`。参考包版本为 `0.2.1-rc.2`。
 
@@ -8,7 +8,7 @@
 
 读取了 `dsh-agent-preset/skills/cordis-plugin-development/SKILL.md` 及其 `host-plugin.md`、`ui-plugin.md`、`practices.md`、`user-actions.md`、`verification.md`，并对照 decoration 模板的 manifest / patch 与 Host / Client runner 文档。
 
-参考目录不包含在线 Cordis Inspect 服务，也未包含所有包的 built lib 或模板 client.js。当前只能做文档、源码和分发检查，不能声称已在运行中的 Desktop 查询到 API 或验证过注册和显示。用户已明确将真实验收留给自己，本轮没有安装或启动真实 DSH。
+参考目录不包含在线 Cordis Inspect 服务，也未包含所有包的 built lib 或模板 client.js。当前只能做文档、源码和分发检查，不能声称已在运行中的 Desktop 查询到 API 或验证过注册和显示。自动验证与人工验收分开记录；用户已反馈安装后的基本使用正常，最新 UI 微调仍需复测。
 
 ## 0.1.1 自查发现与处理
 
@@ -54,6 +54,16 @@
 用户反馈了启动时 `bash: line 1: exec: node: not found` 和右上角控件重叠。核对本机配置发现，默认 shell 为 Zsh，nvm 初始化位于 `.zshrc`，原固定 `bash -lc` 无法加载该环境。现改为读取所选 Linux 用户的默认 shell，以交互式登录模式初始化后启动监督进程；不增加 Node 路径设置或运行时搜索功能。
 
 本机入口从浮动右上角改为侧栏的 `sidebar.footer.action`，客户端依赖相应的 sidebar 包；该槽位的 `wide` 属性控制完整按钮与收起时的图标。菜单只读取自身按钮的几何位置，在按钮上方展开；WSL 模式在专属顶部栏内布局切换按钮。两项选择增加明确间隔，错误信息独立分区，保留页面复用及自身焦点边界。槽位依据是[固定源码的 sidebar contract](https://github.com/deepseek-ai/deepseek-harness/blob/639ed015397290b3745d163aafe02ffee4aa3f84/packages/client/ui-sidebar/src/client/contract/slots.ts)；未将源码核对或组件单测作为已安装界面的视觉证明。
+
+## 0.1.4 Windows 原生打开环境修复
+
+调查确认本机 `/etc/wsl.conf` 设置 `appendWindowsPath=false`；原生文件关联查询抛出 `spawn powershell.exe ENOENT`。在只补充必要目录的测试子进程中，原生查询恢复 Typora（默认）、VS Code 等应用。目录列表的 Linux `xdg-open` 与 Windows Explorer 则是另一个上游适配问题。
+
+插件仅在 Windows 端验证、收集必需的工具目录，在所选 Linux 用户的交互式 profile 初始化后转换并追加到所属 DSH 进程 PATH。没有整体继承 Windows PATH，也没有改写 WSL 配置、shell profile、系统文件关联或已安装 DSH。参数通过现有 shell 引用边界传递；回归测试验证路径中的引号和命令替换字符不被执行，Linux Node 保持优先级。
+
+目录 Explorer 已由独立插件 `~/dev/dsh-wsl-directory-opener` 提供。按用户要求移除旧后端补丁、附带测试、包清单及检查脚本中的相关引用；保留插件正常加载所需的 `cordis.patch.yml`。
+
+用户反馈基本使用正常。本版继续移除菜单阴影，并为底部启用按钮增加主题 hover 背景和文字反馈，禁用按钮保持原样。
 
 ## Git 与验证
 
