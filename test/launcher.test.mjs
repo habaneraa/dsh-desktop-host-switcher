@@ -163,7 +163,7 @@ test('stop during startup cancels readiness and kills the Linux child process gr
   const { host, directory } = await launcher(t, 'slow');
   const starting = host.start();
   const started = await until(async () => JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8').catch(() => 'null')));
-  const grandchild = Number(await fs.readFile(path.join(directory, 'grandchild.pid'), 'utf8'));
+  const grandchild = await until(async () => Number(await fs.readFile(path.join(directory, 'grandchild.pid'), 'utf8').catch(() => '0')));
   await host.stop(); await assert.rejects(starting, /取消/);
   await until(() => !alive(started.pid) && !alive(grandchild));
   assert.equal(host.snapshot().phase, 'idle');
