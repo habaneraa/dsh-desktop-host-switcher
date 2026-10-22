@@ -44,12 +44,14 @@ export function wslArguments(settings, source, windowsDirectories = []) {
   const payload = Buffer.from(JSON.stringify({ command: settings.command })).toString('base64');
   const interop = windowsDirectories.length ? `for dsh_windows_path in ${windowsDirectories.map(quote).join(' ')}; do if dsh_interop_path=$(wslpath -u "$dsh_windows_path") && [ -d "$dsh_interop_path" ]; then export PATH="$PATH:$dsh_interop_path"; fi; done; ` : '';
   const inner = `${interop}exec node -e ${quote(source)} ${quote(payload)} 1>&3 3>&-`;
+  // 登录配置可能向 stdout 写入内容；先改送 stderr，再保留 stdout 供父进程读取启动协议。
   const bootstrap = `exec 3>&1; exec 1>&2; login_shell=$(getent passwd "$(id -u)" | cut -d: -f7); exec "$login_shell" -ilc ${quote(inner)}`;
   return [...(settings.distro ? ['--distribution', settings.distro] : []), ...(settings.user ? ['--user', settings.user] : []),
     '--cd', '~', '--exec', '/bin/sh', '-c', bootstrap];
 }
 export function childEnvironment(environment = process.env) {
   const env = { ...environment };
+  // 隔离宿主 DSH 配置，并移除会改变 Linux Node 启动方式的 Electron 标记。
   delete env.DSH_HOME; delete env.ELECTRON_RUN_AS_NODE;
   if (env.WSLENV) env.WSLENV = env.WSLENV.split(':').filter(item => !/^DSH_HOME(?:\/|$)/.test(item)).join(':');
   return env;

@@ -1,6 +1,6 @@
 import { launchUrl, redact } from './urls.mjs';
 
-// Uses only the official lease API. The guest runs unmodified DSH Web.
+// 通过官方 lease 管理 guest 生命周期，避免容器脱离 Desktop 管理。
 export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onError, openExternal, label,
   createElement = () => document.createElement('webview') }) {
   let disposed = false, lease, element, unsubscribe, initialized = false, timer;
@@ -47,8 +47,7 @@ export function mountDesktopView({ host, entry, bridge, getLaunch, onReady, onEr
         try {
           const url = new URL(event.url);
           if (url.origin === origin) return;
-          // Electron webview navigation events cannot be cancelled in the renderer.
-          // Remove the owned guest rather than leaving a foreign page in its place.
+          // 渲染进程收到导航事件时无法可靠取消已发出的请求，所以释放容器，避免继续显示外站页面。
           element.stop();
           if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) openExternal(url.href);
         } catch { element.stop(); }

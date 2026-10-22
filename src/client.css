@@ -1,5 +1,4 @@
-/* Reserve 12..40 for the sidebar toggle, 48..76 for New Session, then
-   84..156 for Host. The menu origin is restored when this component unmounts. */
+/* 为侧栏切换、新建会话和 Host 按钮预留标题栏位置；组件卸载后恢复菜单起点。 */
 html[data-windows-titlebar]:root:has(.dsh-host-switcher) { --dsh-windows-menu-start: 164px; }
 .dsh-host-switcher {
   display: flex; align-items: center; flex-shrink: 0; width: 100%; min-width: 0;

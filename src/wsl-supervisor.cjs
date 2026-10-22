@@ -1,4 +1,4 @@
-// Runs inside Linux. Its only child command is the user's installed DSH Web.
+// 使用独立监督进程，才能统一回收 DSH 及其派生进程。
 const { spawn } = require('node:child_process');
 const { homedir } = require('node:os');
 const { StringDecoder } = require('node:string_decoder');
@@ -54,6 +54,7 @@ function read(stream, stdout) {
 function kill(signal) { if (child.pid) { try { process.kill(-child.pid, signal); } catch {} } }
 function stop() {
   if (stopping) return;
+  // DSH 可能启动子进程；按进程组清理，避免停止后留下孤儿进程。
   stopping = true; kill('SIGTERM');
   timer = setTimeout(() => kill('SIGKILL'), 2000);
 }
@@ -61,7 +62,7 @@ read(child.stdout, true); read(child.stderr, false);
 child.once('error', error => emit({ type: 'error', message: error.code === 'ENOENT'
   ? 'Linux 登录环境找不到 DSH，请先安装 DSH 或填写其绝对路径。' : `DSH 启动失败：${error.code || 'unknown'}` }));
 child.once('exit', () => {
-  // A crashed DSH can leave descendants holding its output pipes open.
+  // DSH 崩溃后仍可能有子进程占用输出管道，因此也清理整个进程组。
   kill('SIGTERM');
   timer ??= setTimeout(() => kill('SIGKILL'), 2000);
 });
