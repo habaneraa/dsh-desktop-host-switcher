@@ -46,7 +46,7 @@ html[data-windows-titlebar]:root:has(.dsh-host-switcher) { --dsh-windows-menu-st
 .dsh-host-switcher-settings label { display: grid; gap: 5px; font-size: 12px; }
 .dsh-host-switcher-default-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; }
 .dsh-host-switcher button.dsh-host-switcher-switch { display: flex; align-items: center; width: 36px; height: 20px; padding: 2px; border: 0; border-radius: 10px; background: var(--hs-border); }
-.dsh-host-switcher-switch[aria-checked="true"] { background: var(--dsw-alias-state-business-primary); }
+.dsh-host-switcher button.dsh-host-switcher-switch[aria-checked="true"] { background: var(--dsw-alias-state-business-primary); }
 .dsh-host-switcher-switch > span { width: 16px; height: 16px; border-radius: 50%; background: var(--hs-bg); transition: margin-left 120ms ease; }
 .dsh-host-switcher-switch[aria-checked="true"] > span { margin-left: 16px; }
 .dsh-host-switcher-settings input, .dsh-host-switcher-settings select { width: 100%; min-width: 0; height: 33px; padding: 4px 9px; background: var(--hs-bg); border: 1px solid var(--hs-border); border-radius: 7px; }

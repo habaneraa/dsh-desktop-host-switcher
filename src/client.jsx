@@ -89,7 +89,8 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
   const chooseWsl = () => { setExpanded(false); void model.wsl(); };
   const toggleMenu = () => { setExpanded(value => !value); void model.refresh().catch(() => {}); };
   const settings = async () => {
-    setEditing(value => !value); setSettingsError(null); setDraft({ ...state.settings, command: state.settings.command || 'dsh' });
+    if (editing) { setEditing(false); return; }
+    setEditing(true); setSettingsError(null); setDraft({ ...state.settings, command: state.settings.command || 'dsh' });
     try { setDistros(await model.distros()); }
     catch (error) { setSettingsError(error.message); }
   };
@@ -119,7 +120,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
         </div>
         {model.error && <p className="dsh-host-switcher-error" role="alert">{model.error}</p>}
         <div className="dsh-host-switcher-menu-actions">
-          <button onClick={() => void settings()} disabled={!configurable}>{t('settings')}</button>
+          <button onClick={() => void settings()} disabled={!editing && !configurable}>{t('settings')}</button>
           {['starting', 'running', 'stopping'].includes(state?.phase) && <button onClick={() => void model.stop()} disabled={model.operation === 'stop'}>{t('stop')}</button>}
         </div>
         {editing && draft && <form className="dsh-host-switcher-settings" onSubmit={save}>
