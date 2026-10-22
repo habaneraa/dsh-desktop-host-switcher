@@ -31,7 +31,7 @@
 .dsh-host-switcher-dot[data-state="starting"], .dsh-host-switcher-dot[data-state="stopping"] { background: var(--dsw-alias-state-warn-primary); }
 .dsh-host-switcher-dot[data-state="error"] { background: var(--dsw-alias-state-error-primary); }
 .dsh-host-switcher-trigger[data-compact] .dsh-host-switcher-dot { position: absolute; top: 4px; right: 3px; width: 5px; height: 5px; }
-.dsh-host-switcher-menu { position: fixed; z-index: 2; pointer-events: auto; width: min(320px, calc(100vw - 24px)); overflow: auto; padding: 14px; background: var(--hs-bg); border: 1px solid var(--hs-border); border-radius: 12px; box-shadow: 0 12px 40px color-mix(in srgb, var(--hs-text) 11%, transparent); }
+.dsh-host-switcher-menu { position: fixed; z-index: 2; pointer-events: auto; width: min(320px, calc(100vw - 24px)); overflow: auto; padding: 14px; background: var(--hs-bg); border: 1px solid var(--hs-border); border-radius: 12px; }
 .dsh-host-switcher-heading { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 12px; }
 .dsh-host-switcher-heading > span { font-size: 11px; color: var(--hs-muted); }
 .dsh-host-switcher-choices { display: grid; gap: 8px; }
@@ -42,7 +42,8 @@
 .dsh-host-switcher-choice svg { flex-shrink: 0; }
 .dsh-host-switcher-choice strong { font-weight: 550; }
 .dsh-host-switcher-menu-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hs-border); }
-.dsh-host-switcher-menu-actions button { border: none; padding: 2px 5px; background: none; font-size: 12px; color: var(--hs-muted); }
+.dsh-host-switcher-menu-actions button { border: none; border-radius: 4px; padding: 2px 5px; background: none; font-size: 12px; color: var(--hs-muted); }
+.dsh-host-switcher-menu-actions button:hover:not(:disabled), .dsh-host-switcher-menu-actions button:focus-visible:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--hs-text); }
 .dsh-host-switcher-settings { display: grid; gap: 10px; border-top: 1px solid var(--hs-border); margin-top: 11px; padding-top: 12px; }
 .dsh-host-switcher-settings label { display: grid; gap: 5px; font-size: 12px; }
 .dsh-host-switcher-settings input, .dsh-host-switcher-settings select { width: 100%; min-width: 0; height: 33px; padding: 4px 9px; background: var(--hs-bg); border: 1px solid var(--hs-border); border-radius: 7px; }
