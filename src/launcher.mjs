@@ -11,9 +11,29 @@ const cancelled = () => new Error('WSL Host 启动已取消。');
 export function wslExecutable() {
   return process.env.SystemRoot ? path.win32.join(process.env.SystemRoot, 'System32', 'wsl.exe') : 'wsl.exe';
 }
-export function wslArguments(settings, source) {
+export async function windowsInteropDirectories(environment = process.env,
+  isFile = async file => (await fs.stat(file).catch(() => null))?.isFile() === true) {
+  const directories = [];
+  if (environment.SystemRoot) {
+    for (const [directory, executable] of [
+      [environment.SystemRoot, 'explorer.exe'],
+      [path.win32.join(environment.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0'), 'powershell.exe'],
+    ]) if (await isFile(path.win32.join(directory, executable))) directories.push(directory);
+  }
+  const codeDirectories = [
+    ...(environment.Path || environment.PATH || '').split(';').map(directory => directory.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean),
+    ...(environment.LOCALAPPDATA ? [path.win32.join(environment.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'bin')] : []),
+    ...(environment.ProgramFiles ? [path.win32.join(environment.ProgramFiles, 'Microsoft VS Code', 'bin')] : []),
+  ];
+  for (const directory of new Set(codeDirectories)) {
+    if (await isFile(path.win32.join(directory, 'code'))) { directories.push(directory); break; }
+  }
+  return [...new Set(directories)];
+}
+export function wslArguments(settings, source, windowsDirectories = []) {
   const payload = Buffer.from(JSON.stringify({ command: settings.command })).toString('base64');
-  const inner = `exec node -e ${quote(source)} ${quote(payload)} 1>&3 3>&-`;
+  const interop = windowsDirectories.length ? `for dsh_windows_path in ${windowsDirectories.map(quote).join(' ')}; do if dsh_interop_path=$(wslpath -u "$dsh_windows_path") && [ -d "$dsh_interop_path" ]; then export PATH="$PATH:$dsh_interop_path"; fi; done; ` : '';
+  const inner = `${interop}exec node -e ${quote(source)} ${quote(payload)} 1>&3 3>&-`;
   const bootstrap = `exec 3>&1; exec 1>&2; login_shell=$(getent passwd "$(id -u)" | cut -d: -f7); exec "$login_shell" -ilc ${quote(inner)}`;
   return [...(settings.distro ? ['--distribution', settings.distro] : []), ...(settings.user ? ['--user', settings.user] : []),
     '--cd', '~', '--exec', '/bin/sh', '-c', bootstrap];
@@ -44,6 +64,7 @@ export class HostLauncher {
     this.spawn = dependencies.spawn ?? spawn;
     this.execFile = dependencies.execFile ?? execFile;
     this.probe = dependencies.probe ?? waitForHost;
+    this.interopDirectories = dependencies.interopDirectories ?? windowsInteropDirectories;
     this.source = dependencies.source ?? fs.readFile(new URL('./wsl-supervisor.cjs', import.meta.url), 'utf8');
     this.startupMs = dependencies.startupMs ?? 120000;
     this.settingsFile = config.settingsFile ?? path.join(config.profileDir || process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'dsh-desktop-host-switcher', 'settings.json');
@@ -102,8 +123,9 @@ export class HostLauncher {
   async launch(run) {
     await this.initialized;
     const source = await this.source;
+    const windowsDirectories = await this.interopDirectories();
     run.controller.signal.throwIfAborted();
-    const child = run.child = this.spawn(wslExecutable(), wslArguments(this.settings, source), {
+    const child = run.child = this.spawn(wslExecutable(), wslArguments(this.settings, source, windowsDirectories), {
       stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true, env: childEnvironment(),
       cwd: process.env.SystemRoot || undefined,
     });

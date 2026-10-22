@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { HostLauncher, childEnvironment, wslArguments, waitForHost } from '../src/launcher.mjs';
+import { HostLauncher, childEnvironment, wslArguments, waitForHost, windowsInteropDirectories } from '../src/launcher.mjs';
 import { launchUrl, settingsOf, redact } from '../src/urls.mjs';
 
 const source = await fs.readFile(new URL('../src/wsl-supervisor.cjs', import.meta.url), 'utf8');
@@ -65,6 +65,42 @@ test('WSL bootstrap uses the selected user shell and loads its interactive login
   });
   assert.deepEqual(JSON.parse(stdout), { login: 'loaded', interactive: 'loaded', command: 'dsh' });
   assert.match(stderr, /login profile output/); assert.match(stderr, /interactive profile output/);
+});
+
+test('Windows discovery forwards only verified interop helpers and one VS Code CLI directory', async () => {
+  const files = new Set(['D:\\Windows\\explorer.exe', 'D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'D:\\Apps\\Code\\bin\\code']);
+  const environment = { SystemRoot: 'D:\\Windows', Path: 'D:\\Node;"D:\\Apps\\Code\\bin";D:\\Apps\\Code\\bin', LOCALAPPDATA: 'D:\\Users\\dev\\AppData\\Local', DSH_HOME: 'private' };
+  assert.deepEqual(await windowsInteropDirectories(environment, async file => files.has(file)), [
+    'D:\\Windows', 'D:\\Windows\\System32\\WindowsPowerShell\\v1.0', 'D:\\Apps\\Code\\bin',
+  ]);
+  assert.deepEqual(await windowsInteropDirectories({ LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local' },
+    async file => file === 'C:\\Users\\dev\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code'),
+  ['C:\\Users\\dev\\AppData\\Local\\Programs\\Microsoft VS Code\\bin']);
+  assert.deepEqual(await windowsInteropDirectories({}, async () => false), []);
+});
+
+test('interop paths are appended after shell initialization without replacing Linux Node or executing path data', async t => {
+  if (!await fs.access('/bin/zsh').then(() => true, () => false)) { t.skip('requires Linux zsh'); return; }
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-switcher-interop-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const bin = path.join(directory, 'bin'), helpers = path.join(directory, 'helpers');
+  await fs.mkdir(bin); await fs.mkdir(helpers);
+  await fs.writeFile(path.join(bin, 'getent'), '#!/bin/sh\nprintf "fixture:x:1000:1000::/unused:/bin/zsh\\n"\n', { mode: 0o755 });
+  await fs.writeFile(path.join(bin, 'wslpath'), '#!/bin/sh\nprintf "%s" "$2" > "$DSH_TEST_DIRECTORY/received-path"\nprintf "%s\\n" "$DSH_TEST_DIRECTORY/helpers"\n', { mode: 0o755 });
+  await fs.writeFile(path.join(helpers, 'node'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
+  await fs.writeFile(path.join(helpers, 'powershell.exe'), '#!/bin/sh\nprintf "windows-helper"\n', { mode: 0o755 });
+  const nodeDirectory = "'" + path.dirname(process.execPath).replaceAll("'", "'\\''") + "'";
+  await fs.writeFile(path.join(directory, '.zshrc'), `export PATH=${nodeDirectory}:$PATH\n`);
+  const windowsDirectory = `D:\\apps' $(touch ${directory}/injected)`;
+  const args = wslArguments(settingsOf(), 'const {execFileSync}=require("node:child_process");process.stdout.write(JSON.stringify({node:process.execPath,path:process.env.PATH,helper:execFileSync("powershell.exe",{encoding:"utf8"})}))', [windowsDirectory]);
+  const command = args.slice(args.indexOf('--exec') + 1);
+  const { stdout } = await promisify(execFile)(command[0], command.slice(1), { timeout: 10000,
+    env: { ...childEnvironment(), PATH: `${bin}:/usr/bin:/bin`, ZDOTDIR: directory, DSH_TEST_DIRECTORY: directory } });
+  const result = JSON.parse(stdout);
+  assert.equal(result.node, process.execPath); assert.equal(result.helper, 'windows-helper');
+  assert.ok(result.path.endsWith(':' + helpers));
+  assert.equal(await fs.readFile(path.join(directory, 'received-path'), 'utf8'), windowsDirectory);
+  assert.equal(await fs.stat(path.join(directory, 'injected')).catch(() => null), null);
 });
 
 test('concurrent starts share one owned process; random-port login works and status stays credential-free', async t => {
