@@ -18,7 +18,7 @@ await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, pl
 const { HostSwitcher, apply } = await import(pathToFileURL(output));
 
 async function mount(t, fail = false, locale = 'zh', checkInstallation = async () => ({ installed: true, version: '0.2.1-rc.2' })) {
-  const dom = new JSDOM('<html data-windows-titlebar><body><div id="frame"><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
+  const dom = new JSDOM('<html data-windows-titlebar><body><div id="frame"><aside><div data-window-drag><button id="sidebar-toggle" class="fixture_iconButton fixture_toggle">Sidebar</button></div><button id="new-session" class="fixture_newSession">New session</button></aside><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
   const saved = Object.fromEntries(['window', 'document', 'location', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, location: dom.window.location, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
@@ -28,7 +28,7 @@ async function mount(t, fail = false, locale = 'zh', checkInstallation = async (
   const createElement = document.createElement.bind(document);
   document.createElement = (tag, ...args) => {
     const element = createElement(tag, ...args);
-    if (tag === 'button') element.getBoundingClientRect = () => ({ left: 84, right: 156, top: 6, bottom: 34 });
+    if (tag === 'button') element.getBoundingClientRect = () => ({ left: 48, right: 120, top: 6, bottom: 34 });
     if (tag === 'webview') {
       element.getURL = () => 'http://127.0.0.1:3456/';
       element.loadURL = async () => { loads++; queueMicrotask(() => element.dispatchEvent(new dom.window.Event('dom-ready'))); };
@@ -40,12 +40,12 @@ async function mount(t, fail = false, locale = 'zh', checkInstallation = async (
   const api = async (endpoint, payload) => {
     calls.push(endpoint);
     if (endpoint === 'status') return state;
-    if (endpoint === 'start') { if (fail) throw new Error('fixture host unavailable'); return state = { ...state, phase: 'running', instanceId: 'one' }; }
+    if (endpoint === 'start') { if (fail) throw new Error('fixture host unavailable'); return state = { ...state, phase: 'running', activeSettings: { ...state.settings }, instanceId: 'one' }; }
     if (endpoint === 'open') return { instanceId: 'one', url: 'http://127.0.0.1:3456/?token=private' };
     if (endpoint === 'distros') return ['Ubuntu'];
     if (endpoint === 'installation') return checkInstallation(payload);
     if (endpoint === 'configure') return state = { ...state, settings: payload };
-    if (endpoint === 'stop') return state = { ...state, phase: 'idle', instanceId: null };
+    if (endpoint === 'stop') return state = { ...state, phase: 'idle', activeSettings: null, instanceId: null };
   };
   const bridge = { acquire: async () => ({ lease: 'lease', partition: 'partition' }), release: async id => releases.push(id), onOpenRequested: () => () => {} };
   const model = createClientModel(api, { setTimer: () => 1, clearTimer() {} });
@@ -90,30 +90,67 @@ test('the titlebar trigger stays in the shell overlay and opens its menu below t
   const trigger = document.querySelector('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
   assert.ok(trigger.closest('[data-shell-overlay]'));
   assert.equal(window.getComputedStyle(trigger.parentElement).position, 'fixed');
-  assert.equal(window.getComputedStyle(trigger.parentElement).left, '84px');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-host-switcher-left'), '48px');
   assert.equal(document.querySelector('.dsh-host-switcher-layer').dataset.popoverOpen, '');
   await ui.click('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
   const menu = document.querySelector('.dsh-host-switcher-menu');
-  assert.equal(menu.style.left, '84px'); assert.equal(menu.style.top, '42px');
+  assert.equal(menu.style.left, ''); assert.equal(menu.style.top, '42px');
   assert.equal(menu.style.maxHeight, '714px');
   assert.equal(document.querySelector('.dsh-host-switcher-choices').children.length, 2);
   await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
   await ui.click('.dsh-host-switcher-trigger');
   assert.equal(document.querySelector('.dsh-host-switcher-menu').style.top, '42px');
-  assert.equal(document.querySelector('.dsh-host-switcher-menu').style.left, '84px');
+  assert.equal(document.querySelector('.dsh-host-switcher-menu').style.left, '');
 });
 
 test('sidebar collapse keeps the full titlebar button and its accessible label', async t => {
   await mount(t);
   const trigger = document.querySelector('.dsh-host-switcher-dock .dsh-host-switcher-trigger');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-host-switcher-left'), '48px');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-menu-start'), '128px');
   document.getElementById('frame').dataset.sidebarCollapsed = 'true';
   assert.equal(trigger.dataset.compact, undefined); assert.equal(trigger.title, '本机');
   assert.match(trigger.getAttribute('aria-label'), /切换 Host.*本机/);
   assert.equal(document.documentElement.style.getPropertyValue('--dsh-windows-menu-start'), '');
   assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-menu-start'), '164px');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-host-switcher-left'), '84px');
+  delete document.getElementById('frame').dataset.sidebarCollapsed;
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-host-switcher-left'), '48px');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-menu-start'), '128px');
   assert.equal(trigger.querySelector('.dsh-host-switcher-chevron'), null);
   assert.equal(trigger.querySelector('.dsh-host-switcher-dot'), null);
   assert.equal(window.getComputedStyle(trigger).borderTopWidth, '');
+});
+
+test('remote Hosts hide Desktop navigation during startup, running and failure, and returning local restores the saved sidebar layout', async t => {
+  const ui = await mount(t);
+  const frame = document.getElementById('frame');
+  const toggle = document.getElementById('sidebar-toggle'), newSession = document.getElementById('new-session');
+  const assertNavigation = (visible, left, menuStart) => {
+    for (const button of [toggle, newSession]) assert.equal(window.getComputedStyle(button).display === 'none', !visible);
+    const style = window.getComputedStyle(document.documentElement);
+    assert.equal(style.getPropertyValue('--dsh-host-switcher-left'), left);
+    assert.equal(style.getPropertyValue('--dsh-windows-menu-start'), menuStart);
+  };
+  assertNavigation(true, '48px', '128px');
+  frame.dataset.sidebarCollapsed = 'true';
+  assertNavigation(true, '84px', '164px');
+  for (const phase of ['starting', 'running', 'error']) {
+    await act(async () => { ui.model.selected = 'wsl'; ui.model.state.phase = phase; ui.model.emit(); });
+    assertNavigation(false, '12px', '92px');
+    assert.equal(frame.dataset.sidebarCollapsed, 'true');
+    await act(async () => ui.model.local());
+    assertNavigation(true, '84px', '164px');
+  }
+  delete frame.dataset.sidebarCollapsed;
+  await act(async () => { ui.model.selected = 'wsl'; ui.model.emit(); });
+  assertNavigation(false, '12px', '92px');
+  await act(async () => ui.model.local());
+  assertNavigation(true, '48px', '128px');
+  await act(async () => { ui.model.selected = 'wsl'; ui.model.emit(); });
+  await act(async () => ui.root.unmount());
+  for (const button of [toggle, newSession]) assert.notEqual(window.getComputedStyle(button).display, 'none');
+  assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-host-switcher-left'), '');
 });
 
 test('Escape and WSL focus boundaries return focus to the shared button; unloading restores menu geometry', async t => {
@@ -158,7 +195,7 @@ test('the Host menu uses the selected DSH locale', async t => {
   assert.match(document.querySelector('.dsh-host-switcher-trigger').textContent, /Local/);
   await ui.click('.dsh-host-switcher-trigger');
   assert.equal(document.querySelector('[role="dialog"]').getAttribute('aria-label'), 'Switch Host');
-  assert.match(document.querySelector('.dsh-host-switcher-menu').textContent, /Startup settings/);
+  assert.match(document.querySelector('.dsh-host-switcher-menu').textContent, /WSL startup settings/);
   assert.doesNotMatch(document.querySelector('.dsh-host-switcher-menu').textContent, /本机|启动设置/);
 });
 
@@ -171,16 +208,16 @@ test('a failed host keeps a visible return-to-local action and exposes a clear r
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
 });
 
-test('the borderless titlebar has no status dot or arrow; WSL status lives in its menu option', async t => {
+test('the borderless titlebar has no status dot or arrow; WSL status has its own menu footer', async t => {
   const ui = await mount(t);
   const trigger = document.querySelector('.dsh-host-switcher-trigger');
   assert.equal(trigger.querySelectorAll('svg').length, 1);
   assert.equal(trigger.querySelector('.dsh-host-switcher-dot'), null);
   await ui.click('.dsh-host-switcher-trigger');
-  assert.equal(document.querySelector('.dsh-host-switcher-choice:nth-of-type(2) .dsh-host-switcher-dot').dataset.state, 'idle');
+  assert.equal(document.querySelector('.dsh-host-switcher-runtime .dsh-host-switcher-dot').dataset.state, 'idle');
   await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
   await ui.click('.dsh-host-switcher-trigger');
-  assert.equal(document.querySelector('.dsh-host-switcher-choice:nth-of-type(2) .dsh-host-switcher-dot').dataset.state, 'running');
+  assert.equal(document.querySelector('.dsh-host-switcher-runtime .dsh-host-switcher-dot').dataset.state, 'running');
   assert.equal(trigger.querySelector('.dsh-host-switcher-dot'), null);
 });
 
@@ -190,13 +227,59 @@ test('launch settings contain dsh by default and display the version for their c
   t.mock.timers.enable({ apis: ['setTimeout'] });
   ui.model.state.settings.command = '';
   await ui.click('.dsh-host-switcher-trigger');
-  await ui.click('.dsh-host-switcher-menu-actions button');
+  await ui.click('.dsh-host-switcher-settings-toggle');
   assert.equal(document.querySelector('input[name="command"]').value, 'dsh');
   assert.match(document.querySelector('.dsh-host-switcher-installation').textContent, /正在检查/);
   await act(async () => { t.mock.timers.tick(400); await new Promise(resolve => setImmediate(resolve)); });
   assert.match(document.querySelector('.dsh-host-switcher-installation').textContent, /0\.2\.1-rc\.2/);
   assert.deepEqual(inspected, [{ distro: 'Ubuntu', user: '', command: 'dsh' }]);
   assert.equal(ui.calls.includes('start'), false); assert.equal(ui.calls.includes('configure'), false);
+});
+
+test('settings can be edited and saved while WSL runs without stopping or replacing its page', async t => {
+  const ui = await mount(t);
+  ui.model.distros = async () => ['Ubuntu', 'Debian'];
+  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
+  const entry = ui.model.entry;
+  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-settings-toggle');
+  const settingsHelp = document.querySelector('.dsh-host-switcher-settings-heading [role="tooltip"]');
+  assert.match(settingsHelp.textContent, /修改设置时，运行中的 WSL DSH 保持不变，设置在下次启动时生效。/);
+  assert.equal(document.querySelector('.dsh-host-switcher-next-start'), null);
+  const distro = document.querySelector('select[name="distro"]');
+  assert.equal(distro.disabled, false);
+  await act(async () => { distro.value = 'Debian'; distro.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  await ui.click('.dsh-host-switcher-settings-toggle'); await ui.click('.dsh-host-switcher-settings-toggle');
+  assert.equal(document.querySelector('select[name="distro"]').value, 'Debian');
+  document.querySelector('.dsh-host-switcher-settings-actions button[type="submit"]').focus();
+  await ui.click('.dsh-host-switcher-settings-actions button[type="submit"]');
+  assert.equal(ui.model.state.settings.distro, 'Debian'); assert.equal(ui.model.state.activeSettings.distro, 'Ubuntu');
+  assert.equal(ui.model.entry, entry); assert.equal(ui.loads(), 1); assert.equal(ui.calls.includes('stop'), false);
+  assert.equal(document.querySelector('.dsh-host-switcher-choice:nth-of-type(2)').textContent.trim(), 'WSL');
+  assert.equal(document.querySelector('.dsh-host-switcher-settings-toggle').textContent.includes('Debian'), false);
+  assert.match(document.querySelector('.dsh-host-switcher-saved').textContent, /设置已保存/);
+  assert.equal(document.activeElement, document.querySelector('.dsh-host-switcher-settings-toggle'));
+  await ui.click('.dsh-host-switcher-settings-toggle');
+  const changed = document.querySelector('select[name="distro"]');
+  await act(async () => { changed.value = ''; changed.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  await ui.click('.dsh-host-switcher-settings-actions button[type="button"]');
+  await ui.click('.dsh-host-switcher-settings-toggle');
+  assert.equal(document.querySelector('select[name="distro"]').value, 'Debian');
+  await ui.click('.dsh-host-switcher-stop');
+  assert.equal(document.querySelector('.dsh-host-switcher-choice:nth-of-type(2)').textContent.trim(), 'WSL');
+});
+
+test('startup and stop operations leave startup settings editable', async t => {
+  const ui = await mount(t);
+  await ui.click('.dsh-host-switcher-trigger');
+  for (const phase of ['starting', 'running', 'stopping']) {
+    await act(async () => { ui.model.state.phase = phase; ui.model.busy = true; ui.model.operation = phase === 'stopping' ? 'stop' : 'start'; ui.model.emit(); });
+    await ui.click('.dsh-host-switcher-settings-toggle');
+    assert.equal(document.querySelector('.dsh-host-switcher-settings-toggle').getAttribute('aria-expanded'), 'true');
+    assert.equal(document.querySelector('input[name="command"]').disabled, false);
+    assert.equal(document.querySelector('select[name="distro"]').disabled, false);
+    assert.equal(document.querySelector('.dsh-host-switcher-settings-actions button[type="submit"]').disabled, false);
+    await ui.click('.dsh-host-switcher-settings-toggle');
+  }
 });
 
 test('changing the draft discards an old installation response and distinguishes missing DSH from check failures', async t => {
@@ -209,7 +292,7 @@ test('changing the draft discards an old installation response and distinguishes
     return Promise.reject(new Error('fixture WSL failure'));
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-menu-actions button');
+  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-settings-toggle');
   await act(async () => { t.mock.timers.tick(400); await new Promise(resolve => setImmediate(resolve)); });
   const distro = document.querySelector('select[name="distro"]');
   await act(async () => { distro.value = ''; distro.dispatchEvent(new window.Event('change', { bubbles: true })); });
@@ -219,8 +302,8 @@ test('changing the draft discards an old installation response and distinguishes
   assert.doesNotMatch(document.querySelector('.dsh-host-switcher-installation').textContent, /outdated-version/);
   assert.equal(ui.model.state.settings.distro, 'Ubuntu');
   assert.equal(inspected.at(-1).distro, '');
-  await ui.click('.dsh-host-switcher-menu-actions button');
-  await ui.click('.dsh-host-switcher-menu-actions button');
+  await ui.click('.dsh-host-switcher-settings-toggle');
+  await ui.click('.dsh-host-switcher-settings-toggle');
   ui.model.installation = async () => { throw new Error('fixture WSL failure'); };
   await act(async () => { t.mock.timers.tick(400); await new Promise(resolve => setImmediate(resolve)); });
   assert.match(document.querySelector('.dsh-host-switcher-installation').textContent, /检查失败/);
