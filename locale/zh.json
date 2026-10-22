@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "桌面 Host 切换器",
-    "description": "在本机 Desktop 与自动启动的 WSL DSH Web 之间切换，两侧设置和会话保持独立。"
+    "title": "桌面端 DSH Host 切换器",
+    "description": "在 Windows DSH Desktop 中切换本机 DSH 与 WSL DSH，两侧设置和会话保持独立。"
   },
   "ui": {
     "local": "本机",
@@ -10,7 +10,7 @@
     "switchHost": "切换 Host",
     "localDescription": "Desktop",
     "environmentInfo": "关于运行环境",
-    "environmentHelp": "切换环境会保留各自的页面、会话和设置。切回本机不会停止 WSL Host。",
+    "environmentHelp": "本机 DSH 和 WSL DSH 都在这个桌面窗口中显示各自的界面；两边的页面、会话和设置互相独立。切回本机不会停止 WSL Host。",
     "defaultDistro": "默认发行版",
     "defaultUser": "默认用户",
     "checking": "检查中",
@@ -21,10 +21,10 @@
     "status.error": "连接异常",
     "settings": "WSL 启动设置",
     "settingsInfo": "关于启动设置",
-    "defaultHost": "启动时使用 WSL",
+    "defaultHost": "默认使用 WSL Host",
     "defaultHostInfo": "关于默认环境",
-    "defaultHostHelp": "下次打开 Desktop 时，自动启动并切换到 WSL Host。",
-    "defaultHostUnavailable": "确认当前设置能检测到 DSH 版本后，即可将 WSL 设为默认环境。",
+    "defaultHostHelp": "下次打开 DSH Desktop 时，自动启动 WSL 中已安装的 DSH 并切换到 WSL Host。",
+    "defaultHostUnavailable": "检测到当前配置对应的 DSH 版本后，才能将 WSL Host 设为默认。",
     "stop": "停止 WSL Host",
     "stopShort": "停止",
     "stopHelp": "结束当前 WSL Host 进程并返回本机。",

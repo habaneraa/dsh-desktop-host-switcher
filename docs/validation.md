@@ -52,3 +52,8 @@
 - 新 UI 回归覆盖启动、运行和错误状态、两种侧栏状态、返回 Desktop 及卸载恢复；不改写宿主按钮属性或原事件处理器。
 - Chrome fixture 使用安装包真实侧栏 CSS 和标题栏菜单实现，DOM 按已核对的 SidebarRoot 和 Tooltip 输出结构构造，guest 为替身。检查隐藏后控件不可见、不能聚焦，原坐标点击落到 Host，未触发 Desktop 导航处理器；两种侧栏状态均正确恢复。
 - 构建、语法检查、48 项测试与分发包加载检查通过。真实 Windows Desktop 安装后的最终交互仍需复测。本轮未执行 commit、pull 或 push。
+
+## 0.1.9 WSL 页面外部点击关闭菜单
+
+- 菜单使用自动 popover 轻触关闭，并在宿主窗口失焦时收起，覆盖 WebView guest 内的外部点击。
+- `npm pack` 成功生成 `0.1.9` tarball，内置构建和语法检查通过；未运行自动测试。真实 Windows Desktop / WSL WebView 点击行为由用户安装后复测。

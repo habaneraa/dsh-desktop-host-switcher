@@ -92,3 +92,7 @@ Windows 侧栏按钮由固定定位绘制；`shell.leading` 仅供 macOS 收起�
 ## 0.1.8 外层导航与当前 Host 对应
 
 重新核对 `SidebarRoot.tsx`、侧栏分发 CSS 和 `Tooltip.tsx`：侧栏开关是 `data-window-drag` 行的直接按钮，新会话是后续同级按钮；Tooltip 克隆原按钮，不增加包裹节点。组件提供当前 Host 属性，通过仅在本插件挂载且选中非本机时生效的 CSS 隐藏这两处 Desktop 操作，同时收紧标题栏起点。没有改动 Desktop 侧栏状态、事件处理器、安装包或 WSL 页面文档；回本机和卸载时自动恢复。该适配依赖已核对的 DOM 结构及 CSS Module 逻辑后缀，升级需复核。验证见 `validation.md`。
+
+## 0.1.9 WSL 页面外部点击关闭菜单
+
+菜单改用浏览器 `popover="auto"` 处理轻触关闭，并在原生关闭事件到达时同步 React 展开状态；另监听外层窗口失焦，覆盖独立 Electron WebView guest 把焦点移出宿主页面的情况。原有宿主页面外部点击及 Escape 处理保留。真实 Desktop 内的 WebView 点击需用户安装后复测。

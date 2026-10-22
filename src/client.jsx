@@ -62,9 +62,11 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
     if (!expanded) return;
     const outside = event => { if (!menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setExpanded(false); };
     const escape = event => { if (event.key === 'Escape') { setExpanded(false); trigger.current?.focus(); } };
-    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+    const blur = () => setExpanded(false);
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape); window.addEventListener('blur', blur);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); window.removeEventListener('blur', blur); };
   }, [expanded]);
+  useLayoutEffect(() => { if (expanded) menu.current?.showPopover(); }, [expanded]);
   useEffect(() => {
     if (!expanded || !editing || !draft) return;
     let cancelled = false;
@@ -130,7 +132,8 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
       <div className="dsh-host-switcher-dock">
         <HostButton remote={remote} buttonRef={trigger} expanded={expanded} onClick={toggleMenu} t={t} />
       </div>
-      {expanded && <div className="dsh-host-switcher-menu" style={menuStyle} ref={menu} role="dialog" aria-label={t('switchHost')}>
+      {expanded && <div className="dsh-host-switcher-menu" style={menuStyle} ref={menu} popover="auto"
+        onToggle={event => { if (event.newState === 'closed') setExpanded(false); }} role="dialog" aria-label={t('switchHost')}>
         <div className="dsh-host-switcher-environments">
           <div className="dsh-host-switcher-heading"><strong>{t('environment')}</strong>
             <HelpTip id={PANEL + '-environment-help'} label={t('environmentInfo')}>{t('environmentHelp')}</HelpTip>

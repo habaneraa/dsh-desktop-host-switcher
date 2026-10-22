@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Desktop Host Switcher",
-    "description": "Switch between the local Desktop and an automatically started WSL DSH Web host, keeping their settings and sessions independent."
+    "title": "DSH Desktop Host Switcher",
+    "description": "Switch between the local DSH and WSL DSH in Windows DSH Desktop while keeping their sessions and settings separate."
   },
   "ui": {
     "local": "Local",
@@ -10,7 +10,7 @@
     "switchHost": "Switch Host",
     "localDescription": "Desktop",
     "environmentInfo": "About environments",
-    "environmentHelp": "Switching preserves each environment's page, sessions, and settings. Returning to local keeps the WSL Host running.",
+    "environmentHelp": "The local and WSL DSH each show their own interface in this Desktop window. Their pages, sessions, and settings are separate. Returning to local does not stop the WSL Host.",
     "defaultDistro": "Default distribution",
     "defaultUser": "Default user",
     "checking": "Checking",
@@ -21,10 +21,10 @@
     "status.error": "Connection error",
     "settings": "WSL startup settings",
     "settingsInfo": "About startup settings",
-    "defaultHost": "Use WSL on startup",
+    "defaultHost": "Use WSL Host by default",
     "defaultHostInfo": "About the default environment",
-    "defaultHostHelp": "Automatically start and switch to the WSL Host the next time Desktop opens.",
-    "defaultHostUnavailable": "WSL can be the default environment once a DSH version is detected with these settings.",
+    "defaultHostHelp": "The next time you open DSH Desktop, this starts the DSH installed in WSL and switches to the WSL Host.",
+    "defaultHostUnavailable": "Detect the DSH version for these settings before making the WSL Host the default.",
     "stop": "Stop WSL Host",
     "stopShort": "Stop",
     "stopHelp": "End the current WSL Host process and return to local.",
