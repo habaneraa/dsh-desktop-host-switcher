@@ -1,6 +1,6 @@
 # dsh-desktop-host-switcher
 
-在 Windows DSH Desktop 的左上角标题栏切换本机与 WSL Host。版本：`0.1.5`。
+在 Windows DSH Desktop 的左上角标题栏切换本机与 WSL Host。版本：`0.1.6`。
 
 首次选择 WSL 时启动已安装的 Linux DSH Web，并在官方隔离容器中显示完整界面。两侧工作区、会话、账号和配置保持独立。
 
@@ -16,7 +16,7 @@
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.5.tgz'
+& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.6.tgz'
 ```
 
 按实际发行版和包位置修改路径；若已将包复制到 Windows，也可使用相应的 `C:\...\包名.tgz` 路径。等待当前任务结束，再从托盘退出并重启 Desktop。
@@ -51,6 +51,6 @@ npm pack --pack-destination dist
 npm run test:package
 ```
 
-构建、43 项测试及包检查通过。`0.1.5` 的标题栏按钮采用无边框风格，仅保留图标和当前 Host 名称，WSL 状态点移至菜单选项。启动设置默认填入 `dsh`，打开或修改设置时自动查询当前目标的安装版本；检测到 DSH 和可显示版本后，可将 WSL Host 设为默认并在下次启动时自动打开。找不到命令或检查失败时分别提示。
+`0.1.5` 的构建、43 项测试及包检查记录见验证文档。该版标题栏按钮采用无边框风格，仅保留图标和当前 Host 名称，WSL 状态点移至菜单选项；启动设置默认填入 `dsh`，并查询当前目标的安装版本。`0.1.6` 修正默认 Host 开关的选中颜色、运行中收起设置面板的操作，并显示偏好读取错误。
 
 详细设计、认证边界和验收步骤见 [规格](docs/spec.md)、[验证记录](docs/validation.md)、[规范审查](docs/reference-audit.md)。MIT；来源见 [第三方声明](THIRD_PARTY_NOTICES.md)。

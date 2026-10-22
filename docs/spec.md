@@ -1,4 +1,4 @@
-# dsh-desktop-host-switcher 0.1.5 Spec
+# dsh-desktop-host-switcher 0.1.6 Spec
 
 状态：实现规格。日期：2026-10-22。
 
