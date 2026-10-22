@@ -28,5 +28,11 @@ test('management operations use exact authenticated DSH fetch routes and reject 
   const start = registrations[4];
   assert.equal((await (await start.fetch(request({ ...value, method: `${API}/start`, payload: {} }))).json()).result.ok, true);
   assert.deepEqual(calls.at(-1), ['start']);
+  launcher.start = () => Promise.reject(new Error('正在停止或保存设置，请稍后重试。'));
+  const rejected = await (await start.fetch(request({ ...value, method: `${API}/start`, payload: {} }))).json();
+  assert.equal(rejected.result.ok, false);
+  assert.match(rejected.result.error.message, /正在停止或保存设置/);
+  launcher.start = () => new Promise(() => {});
+  assert.equal((await (await start.fetch(request({ ...value, method: `${API}/start`, payload: {} }))).json()).result.ok, true);
   await dispose(); assert.equal(removed.length, 7);
 });

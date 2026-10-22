@@ -64,13 +64,16 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
     async stop() {
       invalidateStatus();
       revision++; model.busy = true; model.operation = 'stop'; model.entry = null; model.selected = 'local'; model.viewPhase = 'idle'; model.error = null; model.emit();
-      try { const state = await api('stop'); invalidateStatus(); model.state = state; }
+      try { await api('stop'); invalidateStatus(); await model.refresh(); }
       catch (error) { model.error = redact(error.message); }
       finally { model.busy = false; model.operation = null; model.emit(); schedule(); }
     },
     async configure(settings) {
-      const state = await api('configure', settings);
-      invalidateStatus(); model.state = state; model.error = state.error || (model.viewPhase === 'error' ? model.error : null); model.emit(); schedule();
+      await api('configure', settings);
+      // 保存与停止可以并发；操作响应里的快照可能已过时，重新读取权威状态。
+      invalidateStatus();
+      const state = await model.refresh();
+      model.error = state.error || (model.viewPhase === 'error' ? model.error : null); model.emit(); schedule();
     },
     async distros() { return api('distros'); },
     async installation(settings) { return api('installation', settings); },

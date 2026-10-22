@@ -9,7 +9,7 @@
 ## 本插件所依赖的环境说明
 
 - Windows DSH Desktop 提供 `browser.acquire/release`；当前基线为 `0.2.1-rc.2`。
-- WSL 2 已安装 Linux Node.js 和 DSH，默认 shell 的交互式登录环境可以找到它们。
+- WSL 2 已安装 Linux Node.js 和 DSH，默认 Bash / Zsh 的交互式登录环境可以找到它们。
 - Windows 能通过 localhost 转发访问 WSL 服务。
 
 ## 安装（Windows PowerShell）
@@ -18,7 +18,7 @@
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.1.9.tgz'
+& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.2.0.tgz'
 ```
 
 按实际发行版和包位置修改路径；若已将包复制到 Windows，也可使用相应的 `C:\...\包名.tgz` 路径。等待当前任务结束，再从托盘退出并重启 Desktop。

@@ -9,7 +9,9 @@ export function registerRoutes(connection, launcher) {
     installation: payload => launcher.installation(payload),
     start: async () => {
       if (launcher.snapshot().supported === false) throw new Error('此插件仅在 Windows DSH Desktop 启动 WSL Host。');
-      void launcher.start().catch(() => {}); return launcher.snapshot();
+      // 传播立即拒绝（如正在保存/停止），但不等待整个 WSL 启动过程。
+      await Promise.race([launcher.start(), Promise.resolve()]);
+      return launcher.snapshot();
     },
     open: () => launcher.open(),
     stop: () => launcher.stop(),

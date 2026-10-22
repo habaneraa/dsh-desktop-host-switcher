@@ -85,6 +85,20 @@ test('React controls switch complete surfaces and retain the guest without mutat
   await act(async () => ui.root.unmount()); assert.deepEqual(ui.releases, ['lease']);
 });
 
+test('native popover dismissal synchronizes React state and the next click reopens the menu', async t => {
+  const ui = await mount(t);
+  await ui.click('.dsh-host-switcher-trigger');
+  const menu = document.querySelector('.dsh-host-switcher-menu');
+  const closed = new window.Event('toggle');
+  Object.defineProperty(closed, 'newState', { value: 'closed' });
+  Object.defineProperty(closed, 'oldState', { value: 'open' });
+  await act(async () => { menu.dispatchEvent(closed); });
+  assert.equal(document.querySelector('.dsh-host-switcher-menu'), null);
+  assert.equal(document.querySelector('.dsh-host-switcher-trigger').getAttribute('aria-expanded'), 'false');
+  await ui.click('.dsh-host-switcher-trigger');
+  assert.ok(document.querySelector('.dsh-host-switcher-menu'));
+});
+
 test('the titlebar trigger stays in the shell overlay and opens its menu below the same anchor in both hosts', async t => {
   const ui = await mount(t);
   const trigger = document.querySelector('.dsh-host-switcher-dock .dsh-host-switcher-trigger');

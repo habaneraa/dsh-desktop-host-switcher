@@ -67,7 +67,7 @@ test('slot remounts can request fresh authentication without storing a token in 
 
 test('a status response started before stop cannot restore a stale running state', async t => {
   let finish;
-  const { model } = setup(t, { status: () => new Promise(resolve => { finish = resolve; }) });
+  const { model } = setup(t, { status: () => finish ? idle() : new Promise(resolve => { finish = resolve; }) });
   const pending = model.refresh();
   await model.stop();
   finish({ ...idle(), phase: 'running', instanceId: 'stale' });
@@ -93,12 +93,51 @@ test('selecting WSL ignores the menu status request captured before start', asyn
 test('a status request captured before configure cannot restore old settings', async t => {
   let finish;
   const settings = { distro: 'Other', user: 'dev', command: '/usr/bin/dsh' };
-  const { model } = setup(t, { status: () => new Promise(resolve => { finish = resolve; }),
+  const { model } = setup(t, { status: () => finish ? { ...idle(), settings } : new Promise(resolve => { finish = resolve; }),
     configure: () => ({ ...idle(), settings }) });
   const pending = model.refresh();
   await model.configure(settings);
   finish(idle()); await pending;
   assert.deepEqual(model.state.settings, settings);
+});
+
+test('a delayed configure snapshot cannot restore a stopped Host', async t => {
+  let finishConfigure, state = { ...idle(), phase: 'running', instanceId: 'one' };
+  const model = createClientModel(async (endpoint, settings) => {
+    if (endpoint === 'status') return state;
+    if (endpoint === 'configure') {
+      state = { ...state, settings };
+      const snapshot = state;
+      return new Promise(resolve => { finishConfigure = () => resolve(snapshot); });
+    }
+    if (endpoint === 'stop') return state = { ...state, phase: 'idle', instanceId: null };
+  }, { setTimer: () => 1, clearTimer() {} });
+  t.after(() => model.dispose());
+  await model.refresh();
+  const saving = model.configure({ ...idle().settings, distro: 'Debian' });
+  await model.stop(); finishConfigure(); await saving;
+  assert.equal(model.state.phase, 'idle'); assert.equal(model.state.instanceId, null);
+  assert.equal(model.state.settings.distro, 'Debian');
+});
+
+test('a delayed stop snapshot cannot restore settings from before a save', async t => {
+  let finishStop, state = { ...idle(), phase: 'running', instanceId: 'one' };
+  const model = createClientModel(async (endpoint, settings) => {
+    if (endpoint === 'status') return state;
+    if (endpoint === 'configure') return state = { ...state, settings };
+    if (endpoint === 'stop') {
+      state = { ...state, phase: 'idle', instanceId: null };
+      const snapshot = state;
+      return new Promise(resolve => { finishStop = () => resolve(snapshot); });
+    }
+  }, { setTimer: () => 1, clearTimer() {} });
+  t.after(() => model.dispose());
+  await model.refresh();
+  const stopping = model.stop();
+  await model.configure({ ...idle().settings, distro: 'Debian' });
+  finishStop(); await stopping;
+  assert.equal(model.state.phase, 'idle'); assert.equal(model.state.instanceId, null);
+  assert.equal(model.state.settings.distro, 'Debian');
 });
 
 test('saving preferences keeps polling the running Host and preserves runtime errors', async t => {
