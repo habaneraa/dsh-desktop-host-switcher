@@ -70,7 +70,7 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
     },
     async configure(settings) {
       const state = await api('configure', settings);
-      invalidateStatus(); model.state = state; model.error = null; model.emit();
+      invalidateStatus(); model.state = state; model.error = state.error || (model.viewPhase === 'error' ? model.error : null); model.emit(); schedule();
     },
     async distros() { return api('distros'); },
     async installation(settings) { return api('installation', settings); },

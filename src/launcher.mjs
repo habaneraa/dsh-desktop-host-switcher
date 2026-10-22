@@ -90,11 +90,12 @@ export class HostLauncher {
   }
   snapshot() {
     return { supported: this.platform === 'win32', phase: this.phase, settings: { ...this.settings }, error: this.error,
+      activeSettings: this.current?.settings ? { ...this.current.settings } : null,
       instanceId: this.phase === 'running' ? this.current.id : null };
   }
   async configure(value) {
     await this.initialized;
-    if (this.closed || !['idle', 'error'].includes(this.phase) || this.saving) throw new Error('请先停止 WSL Host，再修改启动设置。');
+    if (this.closed || this.saving) throw new Error('插件已停止或正在保存设置，请稍后重试。');
     const settings = settingsOf(value);
     this.saving = true;
     const temp = this.settingsFile + '.' + randomUUID() + '.tmp';
@@ -102,7 +103,8 @@ export class HostLauncher {
       await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
       await fs.writeFile(temp, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
       await fs.rename(temp, this.settingsFile);
-      this.settings = settings; this.error = null;
+      this.settings = settings;
+      if (!this.current) this.error = null;
       return this.snapshot();
     } finally { this.saving = false; await fs.unlink(temp).catch(() => {}); }
   }
@@ -148,10 +150,11 @@ export class HostLauncher {
   }
   async launch(run) {
     await this.initialized;
+    run.settings = { ...this.settings };
     const source = await this.source;
     const windowsDirectories = await this.interopDirectories();
     run.controller.signal.throwIfAborted();
-    const child = run.child = this.spawn(wslExecutable(), wslArguments(this.settings, source, windowsDirectories), {
+    const child = run.child = this.spawn(wslExecutable(), wslArguments(run.settings, source, windowsDirectories), {
       stdio: ['pipe', 'pipe', 'pipe'], shell: false, windowsHide: true, env: childEnvironment(),
       cwd: process.env.SystemRoot || undefined,
     });

@@ -100,3 +100,21 @@ test('a status request captured before configure cannot restore old settings', a
   finish(idle()); await pending;
   assert.deepEqual(model.state.settings, settings);
 });
+
+test('saving preferences keeps polling the running Host and preserves runtime errors', async t => {
+  let poll, state = { ...idle(), phase: 'running', instanceId: 'one', error: 'runtime diagnostic' };
+  const model = createClientModel(async (endpoint, settings) => {
+    if (endpoint === 'configure') state = { ...state, settings };
+    return state;
+  }, { setTimer(callback) { poll = callback; return 1; }, clearTimer() { poll = null; } });
+  t.after(() => model.dispose());
+  await model.refresh();
+  await model.configure({ ...state.settings, distro: 'Debian' });
+  assert.equal(typeof poll, 'function'); assert.equal(model.error, 'runtime diagnostic');
+  state = { ...state, error: null }; model.viewPhase = 'error'; model.error = 'Guest connection failed';
+  await model.configure(state.settings);
+  assert.equal(model.error, 'Guest connection failed');
+  state = { ...state, phase: 'error', instanceId: null, error: 'Host exited' };
+  poll(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(model.state.phase, 'error'); assert.equal(model.error, 'Host exited');
+});

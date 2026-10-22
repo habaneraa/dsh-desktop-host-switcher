@@ -147,8 +147,39 @@ test('concurrent starts share one owned process; random-port login works and sta
   assert.equal(response.status, 303); assert.ok(response.headers.get('set-cookie'));
   const started = JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8'));
   assert.deepEqual(started.args, ['web', '--no-open', '--host', '127.0.0.1', '--port', '0']);
-  await assert.rejects(host.configure({ distro: 'Other' }), /停止/);
   await host.stop(); assert.equal(host.snapshot().phase, 'idle'); assert.throws(() => host.open());
+});
+
+test('saving during startup or running preserves the current target and uses new preferences on the next start', async t => {
+  let releaseSource;
+  const pendingSource = new Promise(resolve => { releaseSource = resolve; });
+  const { host, processes } = await launcher(t, undefined, { source: pendingSource });
+  const spawnHost = host.spawn, launches = [];
+  host.spawn = (file, args, options) => { launches.push(args); return spawnHost(file, args, options); };
+  await host.initialized;
+  const original = { ...host.snapshot().settings };
+  const starting = host.start();
+  await host.configure({ distro: 'Debian', user: 'dev', command: '/usr/bin/dsh' });
+  assert.equal(host.snapshot().phase, 'starting');
+  assert.deepEqual(host.snapshot().activeSettings, original);
+  releaseSource(source); await starting;
+  assert.notEqual(launches[0][0], '--distribution');
+  assert.ok(launches[0].at(-1).includes(Buffer.from(JSON.stringify({ command: original.command })).toString('base64')));
+  const instance = host.snapshot().instanceId, entry = host.open();
+  const configured = await host.configure({ distro: 'Other', user: 'other', command: 'dsh', defaultHost: true });
+  assert.equal(configured.instanceId, instance);
+  assert.deepEqual(configured.activeSettings, original);
+  assert.equal(configured.settings.distro, 'Other');
+  assert.equal(processes.length, 1); assert.deepEqual(host.open(), entry);
+  assert.equal(JSON.parse(await fs.readFile(host.settingsFile, 'utf8')).distro, 'Other');
+  await host.stop();
+  assert.equal(host.snapshot().activeSettings, null);
+  const restarted = await host.start();
+  assert.equal(restarted.activeSettings.distro, 'Other');
+  assert.equal(restarted.activeSettings.user, 'other');
+  assert.equal(restarted.activeSettings.command, 'dsh');
+  assert.deepEqual(launches[1].slice(0, 4), ['--distribution', 'Other', '--user', 'other']);
+  assert.notEqual(restarted.instanceId, instance); assert.equal(processes.length, 2);
 });
 
 test('startup failure redacts child diagnostics and can be cleared without touching another host', async t => {
@@ -205,7 +236,7 @@ test('preferences persist independently; unsupported hosts do not attempt to sta
   await host.configure({ distro: 'Ubuntu', user: 'dev', command: '/usr/bin/dsh' });
   const restored = new HostLauncher({ settingsFile: host.settingsFile });
   t.after(() => restored.close()); await restored.initialized;
-  assert.deepEqual(restored.snapshot().settings, { distro: 'Ubuntu', user: 'dev', command: '/usr/bin/dsh' });
+  assert.deepEqual(restored.snapshot().settings, { defaultHost: false, distro: 'Ubuntu', user: 'dev', command: '/usr/bin/dsh' });
   if (process.platform !== 'win32') await assert.rejects(restored.start(), /Windows/);
 });
 
@@ -236,7 +267,9 @@ test('forced stop waits for process close and blocks restart while exit is uncon
   t.mock.timers.tick(5000); await rejected;
   assert.equal(host.snapshot().phase, 'stopping'); assert.ok(host.current);
   await assert.rejects(host.start(), /正在停止/);
-  await assert.rejects(host.configure({ distro: 'Other' }), /停止/);
+  const configured = await host.configure({ distro: 'Other' });
+  assert.equal(configured.phase, 'stopping'); assert.match(configured.error, /尚未确认/);
+  assert.notEqual(configured.activeSettings.distro, 'Other');
   const retry = host.stop();
   child.emit('close', null);
   await retry;
