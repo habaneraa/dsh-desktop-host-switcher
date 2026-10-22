@@ -84,3 +84,11 @@ Windows 侧栏按钮由固定定位绘制；`shell.leading` 仅供 macOS 收起�
 新项目已初始化独立 Git 仓库，分支为 `codex/initial-release`。先记录 0.1.0 初始实现，再分别提交生命周期修复、展示规范修复和自查记录，均使用 Conventional Commits。原相邻项目没有变更；未配置远程或推送。
 
 最终构建、测试及包内容检查结果见 `validation.md` 与交付目录 `dist/verification.json`。实际插件安装、运行中 slot 查询、英中文元数据/图标显示、明暗主题与真实 Desktop / WSL 交互仍待用户验证。
+
+## 0.1.7 标题栏位置随侧栏调整
+
+按用户确认的顺序紧凑排列：展开为“侧栏开关、Host、应用、编辑”，收起为“侧栏开关、新建会话、Host、应用、编辑”。通过已有 `data-sidebar-collapsed=true` 标记设置共享位置变量，菜单起点随 Host 平移 36px；插件样式仅为原生菜单容器补充相同的 left 过渡，不访问或改写 shadow DOM。侧栏开关与原生新会话按钮保持上游实现，卸载后撤销位置和动画规则。下拉面板同样由 CSS 定位，保留窄窗口留白和减少动态效果支持。验证见 `validation.md`。
+
+## 0.1.8 外层导航与当前 Host 对应
+
+重新核对 `SidebarRoot.tsx`、侧栏分发 CSS 和 `Tooltip.tsx`：侧栏开关是 `data-window-drag` 行的直接按钮，新会话是后续同级按钮；Tooltip 克隆原按钮，不增加包裹节点。组件提供当前 Host 属性，通过仅在本插件挂载且选中非本机时生效的 CSS 隐藏这两处 Desktop 操作，同时收紧标题栏起点。没有改动 Desktop 侧栏状态、事件处理器、安装包或 WSL 页面文档；回本机和卸载时自动恢复。该适配依赖已核对的 DOM 结构及 CSS Module 逻辑后缀，升级需复核。验证见 `validation.md`。
