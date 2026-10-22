@@ -126,7 +126,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
           <div className="dsh-host-switcher-default-row">
             <span>{t('defaultHost')}</span>
             <button className="dsh-host-switcher-switch" type="button" role="switch" aria-label={t('defaultHost')}
-              aria-checked={draft.defaultHost === true} disabled={!canUseWslAsDefault || saving || !configurable}
+              aria-checked={draft.defaultHost === true} disabled={(!canUseWslAsDefault && !draft.defaultHost) || saving || !configurable}
               onClick={() => setDraft({ ...draft, defaultHost: !draft.defaultHost })}>
               <span />
             </button>

@@ -14,7 +14,7 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
         if (disposed || epoch !== statusEpoch) return model.state || state;
         model.state = state;
         if (model.entry && state.instanceId !== model.entry.instanceId) { model.entry = null; model.viewPhase = 'idle'; }
-        if (state.phase === 'error') model.error = state.error;
+        if (state.phase === 'error' || state.error) model.error = state.error;
         model.emit(); schedule();
         if (!autoStartChecked) {
           autoStartChecked = true;
@@ -76,6 +76,7 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
     async installation(settings) { return api('installation', settings); },
     dispose() { disposed = true; revision++; clearTimer(timer); listeners.clear(); },
   };
+  // 操作后让旧状态请求失效，避免迟到的响应覆盖新实例或新设置。
   function invalidateStatus() { statusEpoch++; refreshPromise = null; clearTimer(timer); }
   function schedule() {
     clearTimer(timer);
