@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1000" viewBox="0 0 1440 1000" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">DSH Desktop：一个桌面入口，两套独立 DSH</title>
+  <desc id="desc">Windows DSH Desktop 通过仅安装在 Windows 侧的 dsh-desktop-host-switcher，在本机 DSH 原生界面与 WSL DSH Web 界面之间切换。本机与 WSL DSH 可同时运行。WSL 需要单独安装 Linux Node.js 和 DSH，首次选择 WSL 时，插件自动启动其中的 dsh web，通过 localhost 转发在桌面端的 Web 容器中显示。两侧的配置、会话、账号与工作区独立，不同步、不合并；切回本机不会停止 WSL 服务。</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1440" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7FAFF"/>
+      <stop offset="1" stop-color="#F0F6F5"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-15%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#142D50" flood-opacity="0.06"/>
+    </filter>
+    <marker id="blue-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="m2 1 6 4-6 4" stroke="#3774D6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="green-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="m2 1 6 4-6 4" stroke="#168575" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", sans-serif; }
+      .ink { fill: #152C48; }
+      .muted { fill: #52677E; }
+      .blue { fill: #2864BE; }
+      .green { fill: #107365; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="1000" rx="24" fill="url(#background)"/>
+  <rect x="64" y="52" width="5" height="68" rx="2.5" fill="#3774D6"/>
+  <text x="88" y="71" font-size="14" font-weight="700" letter-spacing="2" class="muted">DSH DESKTOP HOST SWITCHER</text>
+  <text x="86" y="119" font-size="40" font-weight="700" class="ink">一个桌面入口，两套独立 DSH</text>
+  <rect x="1120" y="70" width="256" height="42" rx="21" fill="#E0F1EA"/>
+  <circle cx="1146" cy="91" r="5" fill="#168575"/>
+  <text x="1162" y="98" font-size="18" font-weight="600" class="green">本机与 WSL 可同时运行</text>
+
+  <!-- One Desktop window; the plugin switches which environment is visible. -->
+  <g filter="url(#shadow)">
+    <rect x="320" y="164" width="800" height="224" rx="20" fill="white" stroke="#CCD8E5" stroke-width="1.5"/>
+  </g>
+  <path d="M346 204h26v18h-26zM354 228h10m-5-6v6" stroke="#52677E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="388" y="222" font-size="26" font-weight="700" class="ink">Windows DSH Desktop</text>
+  <rect x="886" y="198" width="206" height="32" rx="16" fill="#F0F4F8"/>
+  <text x="989" y="220" text-anchor="middle" font-size="15" class="muted">切换器仅安装在 Windows 侧</text>
+  <text x="348" y="263" font-size="17" class="muted">标题栏切换器</text>
+  <text x="478" y="263" font-size="16" class="muted mono">dsh-desktop-host-switcher</text>
+  <rect x="348" y="284" width="340" height="56" rx="12" fill="#EBF2FF" stroke="#C8DAFA"/>
+  <rect x="752" y="284" width="340" height="56" rx="12" fill="#E9F6F1" stroke="#C3E4D9"/>
+  <text x="518" y="319" text-anchor="middle" font-size="20" font-weight="600" class="blue">本机 · 原生界面</text>
+  <text x="922" y="319" text-anchor="middle" font-size="20" font-weight="600" class="green">WSL · 内嵌 Web 界面</text>
+  <path d="M704 305h32m-5-5 5 5-5 5m5 9h-32m5-5-5 5 5 5" stroke="#8293A5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="720" y="369" text-anchor="middle" font-size="16" class="muted">切换显示环境，不切换或迁移数据；切回本机不会停止 WSL 服务</text>
+
+  <!-- Separate connections, not a data-sync link between environments. -->
+  <path d="M518 389v26q0 12-12 12H384q-12 0-12 12v29" stroke="#3774D6" stroke-width="2.5" marker-end="url(#blue-arrow)"/>
+  <path d="M922 389v26q0 12 12 12h122q12 0 12 12v29" stroke="#168575" stroke-width="2.5" marker-end="url(#green-arrow)"/>
+  <text x="106" y="416" font-size="17" font-weight="500" class="blue">连接本机 DSH</text>
+  <text x="1100" y="416" font-size="17" font-weight="500" class="green">自动启动 WSL 服务</text>
+  <text x="1100" y="444" font-size="15" class="muted">通过 localhost 转发访问</text>
+
+  <!-- Windows runtime and its own data. -->
+  <rect x="64" y="480" width="616" height="340" rx="20" fill="white" stroke="#CCDDF5" stroke-width="1.5"/>
+  <rect x="88" y="504" width="42" height="42" rx="11" fill="#EBF2FF"/>
+  <path d="m99 516 9-1v9h-9zm12-1 9-1v10h-9zm-12 12h9v9l-9-1zm12 0h9v10l-9-1z" fill="#3774D6"/>
+  <text x="144" y="533" font-size="25" font-weight="700" class="ink">Windows 本机</text>
+  <rect x="518" y="510" width="138" height="30" rx="15" fill="#EBF2FF"/>
+  <text x="587" y="531" text-anchor="middle" font-size="15" class="blue">Desktop 自带</text>
+  <text x="96" y="589" font-size="26" font-weight="650" class="blue">本机 DSH</text>
+  <text x="96" y="623" font-size="18" class="muted">使用 Windows 文件、命令与运行环境</text>
+  <path d="M372 638v29" stroke="#3774D6" stroke-width="2" marker-end="url(#blue-arrow)"/>
+  <rect x="88" y="684" width="568" height="110" rx="14" fill="#F0F5FE"/>
+  <path d="M108 710v27c0 7 26 7 26 0v-27m-26 13c0 7 26 7 26 0" stroke="#3774D6" stroke-width="1.7"/>
+  <ellipse cx="121" cy="710" rx="13" ry="5" fill="#F0F5FE" stroke="#3774D6" stroke-width="1.7"/>
+  <text x="148" y="724" font-size="20" font-weight="600" class="blue">Windows 侧独立数据</text>
+  <text x="148" y="765" font-size="18" class="muted">配置 / 会话 / 账号 / 工作区</text>
+
+  <!-- WSL has its own installation, web process and data. -->
+  <rect x="760" y="480" width="616" height="340" rx="20" fill="white" stroke="#BFDED3" stroke-width="1.5"/>
+  <rect x="784" y="504" width="42" height="42" rx="11" fill="#E9F6F1"/>
+  <path d="m795 516 7 7-7 7m12 0h9" stroke="#168575" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="840" y="533" font-size="25" font-weight="700" class="ink">WSL · Linux</text>
+  <rect x="1214" y="510" width="138" height="30" rx="15" fill="#E9F6F1"/>
+  <text x="1283" y="531" text-anchor="middle" font-size="15" font-weight="600" class="green">需单独安装 DSH</text>
+  <text x="792" y="589" font-size="26" font-weight="650" class="green">WSL DSH</text>
+  <rect x="938" y="558" width="148" height="42" rx="9" fill="#E9F6F1"/>
+  <text x="1012" y="586" text-anchor="middle" font-size="23" font-weight="600" class="green mono">dsh web</text>
+  <text x="1104" y="586" font-size="16" class="green">首次选择时自动启动</text>
+  <text x="792" y="623" font-size="18" class="muted">使用 Linux 文件、命令与运行环境</text>
+  <path d="M1068 638v29" stroke="#168575" stroke-width="2" marker-end="url(#green-arrow)"/>
+  <rect x="784" y="684" width="568" height="110" rx="14" fill="#EDF7F3"/>
+  <path d="M804 710v27c0 7 26 7 26 0v-27m-26 13c0 7 26 7 26 0" stroke="#168575" stroke-width="1.7"/>
+  <ellipse cx="817" cy="710" rx="13" ry="5" fill="#EDF7F3" stroke="#168575" stroke-width="1.7"/>
+  <text x="844" y="724" font-size="20" font-weight="600" class="green">WSL 侧独立数据</text>
+  <text x="844" y="765" font-size="18" class="muted">配置 / 会话 / 账号 / 工作区</text>
+  <path d="M720 505v290" stroke="#BDCAD4" stroke-width="1.5" stroke-dasharray="5 7"/>
+
+  <!-- The core guarantee, emphasized independently of the connection paths. -->
+  <rect x="64" y="848" width="1312" height="96" rx="18" fill="#18334F"/>
+  <rect x="94" y="876" width="36" height="32" rx="7" stroke="#AFC9DE" stroke-width="1.8"/>
+  <path d="M102 876v-7a10 10 0 0 1 20 0v7m-10 12v8" stroke="#AFC9DE" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="152" y="889" font-size="24" font-weight="650" fill="white">配置与会话数据相互独立，不同步、不合并</text>
+  <text x="152" y="922" font-size="17" fill="#C4D5E4">切换器只负责环境切换与 WSL 服务启动，不安装或升级 WSL DSH，也不共享两侧账号。</text>
+  <text x="720" y="976" text-anchor="middle" font-size="15" class="muted">使用前：在 WSL 内单独安装 Linux Node.js 与 DSH，并确保 Windows 能通过 localhost 访问 WSL 服务。</text>
+</svg>

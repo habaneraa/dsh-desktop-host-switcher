@@ -1,8 +1,16 @@
 # dsh-desktop-host-switcher
 
-在 Windows DSH Desktop 的左上角标题栏切换本机 DSH 与 WSL DSH。
+在 Windows DSH Desktop 的左上角标题栏切换本机 DSH 与 WSL DSH 界面。
 
-首次选择 WSL 时启动已安装的 `dsh web`，并在桌面端显示完整界面。两侧工作区、会话、账号和配置保持独立，本插件不会影响 Windows 与 WSL 两侧的任何 DSH 数据。
+Windows/WSL 两个 DSH 实例同时运行，两侧的工作区、会话、配置保持独立，互不影响。
+
+本插件不会影响 Windows 与 WSL 两侧的任何 DSH 数据，不会试图同步您的配置或会话。轻量丝滑，代码量 < 1000 行，无副作用。
+
+## 工作原理
+
+![一个桌面入口，两套独立 DSH：本机与 WSL 可同时运行，WSL 使用单独安装的 DSH 启动 dsh web，两侧配置与会话数据相互独立](docs/architecture.svg)
+
+两端可同时运行，在桌面端标题栏切换显示；切回本机不会停止 WSL 服务。WSL 内需单独安装 Linux Node.js 和 DSH，首次选择 WSL 时由插件自动启动 `dsh web`。
 
 ![](docs/preview.png)
 
@@ -18,20 +26,14 @@
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add '\\wsl.localhost\Ubuntu-24.04\home\ff\dev\dsh-desktop-host-switcher\dist\dsh-desktop-host-switcher-0.2.0.tgz'
+& $cli plugin --profile desktop add 'dsh-desktop-host-switcher-0.2.1.tgz'
 ```
-
-按实际发行版和包位置修改路径；若已将包复制到 Windows，也可使用相应的 `C:\...\包名.tgz` 路径。等待当前任务结束，再从托盘退出并重启 Desktop。
 
 本插件只安装在 Windows 侧，WSL 不需要安装本切换器。
 
-## Windows 文件打开
+## Windows 文件浏览器打开会话目录
 
-自 `0.1.4` 起，仅为所属 DSH 进程补充已验证的 Explorer、PowerShell 和 VS Code CLI 目录，支持 `appendWindowsPath=false`。不修改 WSL 配置、shell profile 或系统文件关联，Linux 命令仍优先。
-
-WSL 页面的独立 Explorer 目录按钮由新插件 `dsh-wsl-directory-opener` 提供，需在 WSL Bash 中安装；步骤见 `~/dev/dsh-wsl-directory-opener/README.md`。
-
-插件不安装或升级运行时，不同步账号，也不提供跨系统文件桥。完整 Desktop 原生能力不会自动传入 WSL Web 容器。
+WSL 页面内，独立 Explorer 目录按钮由新插件 `dsh-wsl-directory-opener` 提供。
 
 ## 开发与验证
 

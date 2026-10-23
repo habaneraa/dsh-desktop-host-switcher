@@ -1,8 +1,6 @@
 # Third-party notices
 
-The official DSH Desktop `browser.acquire/release` lease sequence and plugin module-loading approach were informed by the adjacent [dsh-wsl-native](https://github.com/Han-1413141/dsh-wsl-native) project and the DeepSeek Harness source. This project does not include that project's runtime installer, cross-system worker, configuration inheritance, or conversation integration.
-
-For portions adapted from dsh-wsl-native:
+The official DSH Desktop `browser.acquire/release` lease sequence and plugin module-loading approach were informed by the [dsh-wsl-native](https://github.com/Han-1413141/dsh-wsl-native) project and the DeepSeek Harness source. This project does not include that project's runtime installer, cross-system worker, configuration inheritance, or conversation integration.
 
 MIT License
 

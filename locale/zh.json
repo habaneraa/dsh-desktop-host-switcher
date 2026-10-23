@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "桌面端 DSH Host 切换器",
-    "description": "在 Windows DSH Desktop 中切换本机 DSH 与 WSL DSH，两侧设置和会话保持独立。"
+    "description": "在 Windows 桌面端中同时使用本机 DSH 与 WSL DSH，两侧设置和会话保持独立。"
   },
   "ui": {
     "local": "本机",
