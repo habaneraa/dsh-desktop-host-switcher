@@ -55,7 +55,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
   const [menuStyle, setMenuStyle] = useState({});
   const [installation, setInstallation] = useState(null);
   const [notice, setNotice] = useState(null);
-  const root = useRef(null), trigger = useRef(null), menu = useRef(null), settingsToggle = useRef(null), wasRemote = useRef(false);
+  const root = useRef(null), trigger = useRef(null), menu = useRef(null), settingsToggle = useRef(null), transition = useRef(null), wasRemote = useRef(false);
   const state = model.state, remote = model.selected === 'wsl';
   useEffect(() => model.subscribe(() => render(value => value + 1)), [model]);
   useEffect(() => {
@@ -95,7 +95,14 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
   }, []);
   useLayoutEffect(() => {
     if (remote || wasRemote.current) trigger.current?.focus();
+    if (remote === wasRemote.current) return;
     wasRemote.current = remote;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = transition.current.animate([
+      { backdropFilter: 'blur(16px)', opacity: 1 },
+      { backdropFilter: 'blur(0px)', opacity: 0 },
+    ], { duration: 300, easing: 'ease-out' });
+    return () => animation.cancel();
   }, [remote]);
   useLayoutEffect(() => {
     if (notice && !saving) settingsToggle.current?.focus();
@@ -214,6 +221,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
           </div>}
         </div>
       </section>}
+      <div className="dsh-host-switcher-transition" ref={transition} aria-hidden="true" />
       {remote && <span className="dsh-host-switcher-focus-guard" tabIndex={0} onFocus={() => trigger.current?.focus()} />}
     </div>
   </div>;

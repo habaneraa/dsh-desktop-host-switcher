@@ -24,7 +24,13 @@ async function mount(t, fail = false, locale = 'zh', checkInstallation = async (
   const { createRoot } = await import('react-dom/client');
   dom.window.HTMLElement.prototype.showPopover = function () { this.dataset.popoverOpen = ''; };
   dom.window.HTMLElement.prototype.hidePopover = function () { delete this.dataset.popoverOpen; };
-  const calls = [], releases = []; let loads = 0;
+  const calls = [], releases = [], animations = []; let loads = 0, reducedMotion = false;
+  dom.window.matchMedia = query => ({ media: query, matches: reducedMotion });
+  dom.window.HTMLElement.prototype.animate = function (keyframes, options) {
+    const animation = { element: this, keyframes, options, cancelled: false, cancel() { this.cancelled = true; } };
+    animations.push(animation);
+    return animation;
+  };
   const createElement = document.createElement.bind(document);
   document.createElement = (tag, ...args) => {
     const element = createElement(tag, ...args);
@@ -56,7 +62,7 @@ async function mount(t, fail = false, locale = 'zh', checkInstallation = async (
     for (const [key, descriptor] of Object.entries(saved)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; }
   });
   const click = async selector => { const element = document.querySelector(selector); assert.ok(element, selector); await act(async () => { element.click(); await new Promise(resolve => setImmediate(resolve)); }); };
-  return { model, bridge, click, calls, releases, loads: () => loads, root };
+  return { model, bridge, click, calls, releases, animations, setReducedMotion: value => { reducedMotion = value; }, loads: () => loads, root };
 }
 
 test('React controls switch complete surfaces and retain the guest without mutating host-owned DOM', async t => {
@@ -83,6 +89,56 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(ui.loads(), 1); assert.equal(ui.calls.filter(value => value === 'start').length, 1);
   assert.equal(document.body.hasAttribute('data-ds-dark-theme'), false);
   await act(async () => ui.root.unmount()); assert.deepEqual(ui.releases, ['lease']);
+});
+
+test('host changes blur only the main window and cancel interrupted animations without reloading the guest', async t => {
+  const ui = await mount(t);
+  const overlay = document.querySelector('.dsh-host-switcher-transition');
+  assert.equal(overlay.getAttribute('aria-hidden'), 'true');
+  assert.equal(overlay.closest('.dsh-host-switcher-layer').dataset.popoverOpen, '');
+  const style = window.getComputedStyle(overlay);
+  assert.equal(style.position, 'fixed');
+  assert.equal(style.inset, 'var(--dsh-windows-titlebar-height, 0px) 0 0');
+  assert.equal(style.pointerEvents, 'none');
+  assert.equal(style.opacity, '0');
+  assert.equal(ui.animations.length, 0);
+  await ui.click('.dsh-host-switcher-trigger');
+  await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
+  assert.equal(ui.animations.length, 0);
+  await ui.click('.dsh-host-switcher-trigger');
+  await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
+  assert.equal(ui.animations.length, 1);
+  const first = ui.animations[0];
+  assert.equal(first.element, overlay);
+  assert.deepEqual(first.keyframes, [{ backdropFilter: 'blur(16px)', opacity: 1 }, { backdropFilter: 'blur(0px)', opacity: 0 }]);
+  assert.deepEqual(first.options, { duration: 300, easing: 'ease-out' });
+  await act(async () => ui.model.refresh());
+  await ui.click('.dsh-host-switcher-trigger');
+  await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
+  assert.equal(ui.animations.length, 1);
+  await act(async () => ui.model.local());
+  assert.equal(first.cancelled, true);
+  assert.equal(ui.animations.length, 2);
+  await act(async () => ui.model.wsl());
+  assert.equal(ui.animations[1].cancelled, true);
+  assert.equal(ui.animations.length, 3);
+  assert.equal(ui.loads(), 1);
+  await act(async () => ui.root.unmount());
+  assert.equal(ui.animations[2].cancelled, true);
+});
+
+test('reduced motion skips blur animations in both switch directions', async t => {
+  const ui = await mount(t);
+  ui.setReducedMotion(true);
+  await ui.click('.dsh-host-switcher-trigger');
+  await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
+  assert.equal(ui.model.selected, 'wsl');
+  await act(async () => ui.model.local());
+  assert.equal(ui.model.selected, 'local');
+  assert.equal(ui.animations.length, 0);
+  ui.setReducedMotion(false);
+  await act(async () => ui.model.wsl());
+  assert.equal(ui.animations.length, 1);
 });
 
 test('native popover dismissal synchronizes React state and the next click reopens the menu', async t => {

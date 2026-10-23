@@ -97,6 +97,7 @@ html[data-windows-titlebar]:root:has(.dsh-host-switcher) [data-windows-menu] { t
 .dsh-host-switcher .dsh-host-switcher-error { color: var(--dsw-alias-state-error-primary); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .dsh-host-switcher-environments > .dsh-host-switcher-error { margin: 12px 0 0; padding: 10px 12px; line-height: 1.65; border-radius: 8px; background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
 .dsh-host-switcher-surface { position: fixed; z-index: 1; inset: var(--dsh-windows-titlebar-height, 0px) 0 0; display: flex; flex-direction: column; background: var(--hs-bg); pointer-events: auto; }
+.dsh-host-switcher-transition { position: fixed; z-index: 3; inset: var(--dsh-windows-titlebar-height, 0px) 0 0; pointer-events: none; opacity: 0; background: color-mix(in srgb, var(--hs-bg) 8%, transparent); }
 .dsh-host-switcher-body { position: relative; flex: 1; min-height: 0; }
 .dsh-host-switcher-guest, .dsh-host-switcher-webview { width: 100%; height: 100%; border: none; display: flex; }
 .dsh-host-switcher-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 30px; background: var(--hs-bg); text-align: center; }
