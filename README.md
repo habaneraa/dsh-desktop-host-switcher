@@ -20,16 +20,22 @@ Windows/WSL 两个 DSH 实例同时运行，两侧的工作区、会话、配置
 - WSL 2 已安装 Linux Node.js 和 DSH，默认 Bash / Zsh 的交互式登录环境可以找到它们。
 - Windows 能通过 localhost 转发访问 WSL 服务。
 
-## 安装（Windows PowerShell）
+## 安装方式
 
-在 Windows PowerShell 中安装到 **desktop profile**：
+本插件只安装在 Windows 侧，WSL 不需要安装本切换器。可通过 DSH 内置的插件管理器直接输入 `github:habaneraa/dsh-desktop-host-switcher` 安装。
+
+在 Windows PowerShell 中通过打包安装到 **desktop profile**：
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
 & $cli plugin --profile desktop add 'dsh-desktop-host-switcher-0.2.1.tgz'
 ```
 
-本插件只安装在 Windows 侧，WSL 不需要安装本切换器。
+也可以通过 DSH CLI 从 GitHub 安装到 **desktop profile**：
+
+```bash
+dsh plugin --profile desktop add github:habaneraa/dsh-desktop-host-switcher
+```
 
 ## Windows 文件浏览器打开会话目录
 
