@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { EventEmitter } from 'node:events';
+import { createHmac } from 'node:crypto';
+import http from 'node:http';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { HostLauncher, childEnvironment, wslArguments, waitForHost, windowsInteropDirectories } from '../src/launcher.mjs';
@@ -142,12 +144,25 @@ test('concurrent starts share one owned process; random-port login works and sta
   assert.equal(first, second);
   const state = await first;
   assert.equal(state.phase, 'running'); assert.equal(processes.length, 1);
-  assert.doesNotMatch(JSON.stringify(state), /test-secret|token=|http:/);
+  assert.doesNotMatch(JSON.stringify(state), /test-secret|token=|http:|identityKey|identityRoute|[a-f0-9]{64}/);
   const response = await fetch(host.open().url, { redirect: 'manual' });
   assert.equal(response.status, 303); assert.ok(response.headers.get('set-cookie'));
   const started = JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8'));
-  assert.deepEqual(started.args, ['web', '--no-open', '--host', '127.0.0.1', '--port', '0']);
+  assert.deepEqual(started.args.slice(0, 3), ['--profile', 'web', '--patch']);
+  assert.deepEqual(started.args.slice(4), ['--no-open', '--host', '127.0.0.1', '--port', '0']);
+  const overlayPath = started.args[3], pluginPath = JSON.parse(await fs.readFile(overlayPath, 'utf8'))[0].insert[0].name;
+  const tempDirectory = path.dirname(overlayPath);
+  assert.equal((await fs.stat(tempDirectory)).mode & 0o777, 0o700);
+  assert.equal((await fs.stat(overlayPath)).mode & 0o777, 0o600);
+  assert.equal((await fs.stat(pluginPath)).mode & 0o777, 0o600);
+  const pluginText = await fs.readFile(pluginPath, 'utf8');
+  assert.match(pluginText, /inject = \['webServer'\]/); assert.match(pluginText, /auth: 'anonymous'/);
+  assert.match(pluginText, /Cache-Control/); assert.match(pluginText, /createHmac\('sha256'/);
+  let shutdown = '';
+  processes[0].stdout.on('data', chunk => { shutdown += chunk.toString(); });
   await host.stop(); assert.equal(host.snapshot().phase, 'idle'); assert.throws(() => host.open());
+  assert.equal(JSON.parse(shutdown.trim()).code, 0, shutdown);
+  await assert.rejects(fs.stat(tempDirectory), { code: 'ENOENT' });
 });
 
 test('supervisor ignores duplicate-token readiness URLs and accepts the following valid URL', async t => {
@@ -191,8 +206,10 @@ test('saving during startup or running preserves the current target and uses new
 });
 
 test('startup failure redacts child diagnostics and can be cleared without touching another host', async t => {
-  const { host } = await launcher(t, 'fail');
+  const { host, directory } = await launcher(t, 'fail');
   await assert.rejects(host.start(), /启动失败/);
+  const started = JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8'));
+  await assert.rejects(fs.stat(path.dirname(started.args[3])), { code: 'ENOENT' });
   assert.equal(host.snapshot().phase, 'error');
   assert.doesNotMatch(host.snapshot().error, /DO-NOT-EXPOSE/);
   await host.stop(); assert.equal(host.snapshot().phase, 'idle');
@@ -205,6 +222,7 @@ test('stop during startup cancels readiness and kills the Linux child process gr
   const grandchild = await until(async () => Number(await fs.readFile(path.join(directory, 'grandchild.pid'), 'utf8').catch(() => '0')));
   await host.stop(); await assert.rejects(starting, /取消/);
   await until(() => !alive(started.pid) && !alive(grandchild));
+  await assert.rejects(fs.stat(path.dirname(started.args[3])), { code: 'ENOENT' });
   assert.equal(host.snapshot().phase, 'idle');
 });
 
@@ -216,6 +234,7 @@ test('closing the parent pipe cleans the child and its descendants even without 
   processes[0].stdin.end();
   await until(() => !alive(started.pid) && !alive(grandchild));
   await until(() => host.snapshot().phase === 'error');
+  await assert.rejects(fs.stat(path.dirname(started.args[3])), { code: 'ENOENT' });
   assert.throws(() => host.open());
 });
 
@@ -227,13 +246,16 @@ test('an unexpectedly killed DSH also loses its descendants and its cached crede
   process.kill(started.pid, 'SIGKILL');
   await until(() => host.snapshot().phase === 'error');
   await until(() => !alive(grandchild));
+  await assert.rejects(fs.stat(path.dirname(started.args[3])), { code: 'ENOENT' });
   assert.throws(() => host.open());
 });
 
 test('unreachable localhost and readiness timeout both stop the owned Linux process', async t => {
-  const { host, processes } = await launcher(t, undefined, { probe: async () => { throw new Error('localhost unavailable'); } });
+  const { host, processes, directory } = await launcher(t, undefined, { probe: async () => { throw new Error('localhost unavailable'); } });
   await assert.rejects(host.start(), /localhost unavailable/);
   assert.equal(processes[0].exitCode, 0);
+  const started = JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8'));
+  await assert.rejects(fs.stat(path.dirname(started.args[3])), { code: 'ENOENT' });
   const slow = await launcher(t, 'slow', { startupMs: 100 });
   await assert.rejects(slow.host.start(), /启动超时/);
   assert.ok(slow.processes[0].exitCode !== null);
@@ -248,12 +270,102 @@ test('preferences persist independently; unsupported hosts do not attempt to sta
   if (process.platform !== 'win32') await assert.rejects(restored.start(), /Windows/);
 });
 
-test('reachability uses the clean origin, accepts authentication fences and responds to cancellation', async () => {
+test('Host readiness requires the exact nonce HMAC and rejects unrelated, forged, and replayed responses', async () => {
+  const key = Buffer.alloc(32, 7).toString('hex'), route = '/_dsh_host_' + 'a'.repeat(32);
+  const identity = { key, route }, origin = 'http://127.0.0.1:3456';
   let called;
-  await waitForHost('http://127.0.0.1:3456', new AbortController().signal, { request: async (...args) => { called = args; return new Response(null, { status: 401 }); } });
-  assert.equal(called[0], 'http://127.0.0.1:3456');
+  await waitForHost(origin, identity, new AbortController().signal, { request: async (url, options) => {
+    called = { url: String(url), options };
+    const nonce = new URL(url).searchParams.get('nonce');
+    const body = createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest('hex');
+    return new Response(body, { status: 200, headers: { 'cache-control': 'no-store' } });
+  } });
+  assert.equal(new URL(called.url).origin, origin); assert.equal(new URL(called.url).pathname, route);
+  assert.deepEqual([...new URL(called.url).searchParams.keys()], ['nonce']);
+  assert.equal(called.options.redirect, 'manual'); assert.equal(called.options.method, 'GET');
+  assert.equal(new URL(called.url).searchParams.get('nonce').length, 64);
+  const staleNonce = 'ab'.repeat(32);
+  const staleMac = createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(staleNonce, 'hex')).digest('hex');
+  for (const response of [
+    () => new Response('forged', { status: 200, headers: { 'cache-control': 'no-store' } }),
+    () => new Response(staleMac, { status: 200, headers: { 'cache-control': 'no-store' } }),
+    () => new Response(null, { status: 404 }), () => new Response(null, { status: 401 }),
+    () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:3456/' } }),
+  ]) await assert.rejects(waitForHost(origin, identity, new AbortController().signal, { timeoutMs: 0, request: async () => response() }), /身份路由未通过验证/);
+  const nonces = [];
+  await waitForHost(origin, identity, new AbortController().signal, { timeoutMs: 1000, request: async url => {
+    const nonce = new URL(url).searchParams.get('nonce'); nonces.push(nonce);
+    const mac = nonces.length === 1 ? staleMac : createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest('hex');
+    return new Response(mac, { status: 200, headers: { 'cache-control': 'no-store' } });
+  } });
+  assert.equal(nonces.length, 2); assert.notEqual(nonces[0], nonces[1]);
+  const replayed = [];
+  let firstMac;
+  await assert.rejects(waitForHost(origin, identity, new AbortController().signal, { timeoutMs: 500, request: async url => {
+    const nonce = new URL(url).searchParams.get('nonce'); replayed.push(nonce);
+    firstMac ??= createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest('hex');
+    return new Response(firstMac, { status: replayed.length === 1 ? 503 : 200, headers: { 'cache-control': 'no-store' } });
+  } }), /身份路由未通过验证/);
+  assert.ok(replayed.length >= 2); assert.equal(new Set(replayed).size, replayed.length);
+  await assert.rejects(waitForHost(origin, identity, new AbortController().signal, { timeoutMs: 0, request: async url => {
+    const nonce = new URL(url).searchParams.get('nonce');
+    const validPrefix = createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest('hex');
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(Buffer.from(validPrefix)); controller.enqueue(Buffer.from('x')); controller.close();
+    } }), { status: 200, headers: { 'cache-control': 'no-store' } });
+  } }), /身份路由未通过验证/);
+  await assert.rejects(waitForHost(origin, identity, new AbortController().signal, { timeoutMs: 0, request: async url => {
+    const nonce = new URL(url).searchParams.get('nonce');
+    const mac = createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest();
+    const nonAscii = Buffer.from(mac.toString('hex')).map(byte => byte | 0x80);
+    return new Response(nonAscii, { status: 200, headers: { 'cache-control': 'no-store' } });
+  } }), /身份路由未通过验证/);
+});
+
+test('Host challenge cancellation covers requests and response body reads', async () => {
+  const identity = { key: '42'.repeat(32), route: '/_dsh_host_' + 'b'.repeat(32) };
   const controller = new AbortController(); controller.abort();
-  await assert.rejects(waitForHost('http://127.0.0.1:3456', controller.signal));
+  await assert.rejects(waitForHost('http://127.0.0.1:3456', identity, controller.signal));
+  const reading = new AbortController();
+  const pending = waitForHost('http://127.0.0.1:3456', identity, reading.signal, {
+    request: async (_url, { signal }) => {
+      signal.addEventListener('abort', () => reading.abort(), { once: true });
+      return new Response(new ReadableStream({ start() {} }), { status: 200, headers: { 'cache-control': 'no-store' } });
+    },
+  });
+  setTimeout(() => reading.abort(), 25);
+  await assert.rejects(pending);
+});
+
+test('challenge timeouts cover a stalled request and a response body that never finishes', async t => {
+  let sendHeaders = false;
+  const server = http.createServer((_request, response) => {
+    if (sendHeaders) { response.writeHead(200, { 'cache-control': 'no-store' }); response.flushHeaders(); }
+  });
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  for (sendHeaders of [false, true]) {
+    await assert.rejects(waitForHost(`http://127.0.0.1:${server.address().port}`, {
+      key: '42'.repeat(32), route: '/_dsh_host_' + 'b'.repeat(32),
+    }, new AbortController().signal, { timeoutMs: 0 }), /身份路由未通过验证/);
+  }
+});
+
+test('a later ready frame cannot replace the instance URL or identity being verified', async t => {
+  const child = new EventEmitter();
+  child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
+  child.stdin.once('finish', () => child.emit('close', 0));
+  const first = { type: 'ready', url: 'http://127.0.0.1:3456/?token=first', identityKey: '42'.repeat(32), identityRoute: '/_dsh_host_' + 'c'.repeat(32) };
+  const second = { ...first, url: 'http://127.0.0.1:3457/?token=second', identityKey: '24'.repeat(32) };
+  let verified;
+  const { host } = await launcher(t, undefined, { spawn: () => {
+    queueMicrotask(() => child.stdout.write(JSON.stringify(first) + '\n' + JSON.stringify(second) + '\n'));
+    return child;
+  }, probe: async (origin, identity) => { verified = { origin, identity }; } });
+  await host.start();
+  assert.deepEqual(verified, { origin: 'http://127.0.0.1:3456', identity: { key: first.identityKey, route: first.identityRoute } });
+  assert.equal(host.open().url, first.url);
+  await host.stop();
 });
 
 test('forced stop waits for process close and blocks restart while exit is unconfirmed', async t => {
@@ -262,7 +374,7 @@ test('forced stop waits for process close and blocks restart while exit is uncon
   let kills = 0;
   child.kill = () => { kills++; return true; };
   const { host } = await launcher(t, undefined, { spawn: () => {
-    queueMicrotask(() => child.stdout.write('{"type":"ready","url":"http://127.0.0.1:3456/?token=private"}\n'));
+    queueMicrotask(() => child.stdout.write('{"type":"ready","url":"http://127.0.0.1:3456/?token=private","identityKey":"' + '42'.repeat(32) + '","identityRoute":"/_dsh_host_' + 'c'.repeat(32) + '"}\n'));
     return child;
   }, probe: async () => {} });
   await host.start();

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { launchUrl, redact, settingsOf } from './urls.mjs';
@@ -56,18 +56,52 @@ export function childEnvironment(environment = process.env) {
   if (env.WSLENV) env.WSLENV = env.WSLENV.split(':').filter(item => !/^DSH_HOME(?:\/|$)/.test(item)).join(':');
   return env;
 }
-export async function waitForHost(origin, signal, { timeoutMs = 15000, request = fetch } = {}) {
+export async function waitForHost(origin, identity, signal, { timeoutMs = 15000, request = fetch } = {}) {
+  const { key, route } = identity || {};
+  if (!/^[a-f0-9]{64}$/.test(key || '') || !/^\/_dsh_host_[a-f0-9]{32}$/.test(route || '')) throw new Error('WSL DSH 身份验证配置无效。');
   const until = Date.now() + timeoutMs;
   do {
     signal.throwIfAborted();
+    const nonce = randomBytes(32).toString('hex');
+    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(1000)]);
+    const wait = promise => new Promise((resolve, reject) => {
+      const abort = () => { requestSignal.removeEventListener('abort', abort); reject(requestSignal.reason); };
+      requestSignal.addEventListener('abort', abort, { once: true });
+      Promise.resolve(promise).then(value => { requestSignal.removeEventListener('abort', abort); resolve(value); }, error => {
+        requestSignal.removeEventListener('abort', abort); reject(error);
+      });
+      if (requestSignal.aborted) abort();
+    });
+    let reader;
     try {
-      const response = await request(origin, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]) });
-      await response.body?.cancel();
-      if (response.status < 500) return;
-    } catch { signal.throwIfAborted(); }
+      const response = await wait(request(new URL(`${route}?nonce=${nonce}`, origin), {
+        method: 'GET', redirect: 'manual', cache: 'no-store',
+        signal: requestSignal,
+      }));
+      if (response.status === 200 && response.headers.get('cache-control')?.toLowerCase().includes('no-store')) {
+        reader = response.body?.getReader();
+        const chunks = [];
+        let size = 0;
+        if (reader) {
+          while (true) {
+            const { done, value } = await wait(reader.read());
+            if (done) break;
+            size += value.byteLength;
+            if (size > 64) {
+              void reader.cancel().catch(() => {});
+              throw new Error('identity response too large');
+            }
+            chunks.push(Buffer.from(value));
+          }
+        }
+        const body = Buffer.concat(chunks).toString('utf8');
+        const expected = createHmac('sha256', Buffer.from(key, 'hex')).update(Buffer.from(nonce, 'hex')).digest('hex');
+        if (/^[a-f0-9]{64}$/.test(body) && timingSafeEqual(Buffer.from(body), Buffer.from(expected))) return;
+      } else if (response.body) void response.body.cancel().catch(() => {});
+    } catch { if (reader) void reader.cancel().catch(() => {}); signal.throwIfAborted(); }
     await new Promise(resolve => { const timer = setTimeout(done, 150); function done() { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); } signal.addEventListener('abort', done, { once: true }); });
   } while (Date.now() < until);
-  throw new Error('WSL DSH 已启动，但 Windows localhost 尚不可达。请检查 WSL 本机端口转发。');
+  throw new Error('WSL DSH 已启动，但 localhost 身份路由未通过验证。请检查端口转发和端口占用，并确认 WSL DSH 版本支持 --patch 临时身份路由。');
 }
 
 export class HostLauncher {
@@ -166,10 +200,10 @@ export class HostLauncher {
         this.current = null; this.phase = 'idle'; this.error = null;
       }
     }));
-    const url = await this.readReady(run);
-    await this.probe(new URL(url).origin, run.controller.signal);
+    const ready = await this.readReady(run);
+    await this.probe(new URL(ready.url).origin, ready.identity, run.controller.signal);
     if (this.current !== run || run.exited || run.controller.signal.aborted) throw cancelled();
-    run.url = url; this.phase = 'running';
+    run.url = ready.url; this.phase = 'running';
     return this.snapshot();
   }
   readReady(run) {
@@ -177,10 +211,10 @@ export class HostLauncher {
     return new Promise((resolve, reject) => {
       const decoder = new StringDecoder('utf8');
       let pending = '', stderr = '', stderrPending = '', discardingStderr = false, settled = false;
-      const finish = (error, url) => {
+      const finish = (error, ready) => {
         if (settled) return; settled = true; clearTimeout(timer);
         signal.removeEventListener('abort', abort);
-        error ? reject(error) : resolve(url);
+        error ? reject(error) : resolve(ready);
       };
       const abort = () => finish(cancelled());
       const timer = setTimeout(() => finish(new Error('WSL DSH 启动超时。请在该 Linux 用户的登录环境检查 node 和 dsh。')), this.startupMs);
@@ -208,7 +242,11 @@ export class HostLauncher {
           if (line.length > 16384) { finish(new Error('WSL 启动响应超过上限。')); continue; }
           try {
             const event = JSON.parse(line);
-            if (event.type === 'ready' && !settled) finish(null, launchUrl(event.url));
+            if (event.type === 'ready' && !settled) {
+              if (!/^[a-f0-9]{64}$/.test(event.identityKey || '') || !/^\/_dsh_host_[a-f0-9]{32}$/.test(event.identityRoute || '')) {
+                finish(new Error('WSL 身份验证启动响应无效。'));
+              } else finish(null, { url: launchUrl(event.url), identity: { key: event.identityKey, route: event.identityRoute } });
+            }
             if (event.type === 'error') finish(new Error(redact(event.message)));
             if (event.type === 'exit' && !settled) finish(new Error(`Linux DSH 启动失败（${event.code ?? '中断'}）。\n${redact(event.message || '')}`));
           } catch { finish(new Error('WSL 启动响应无效。')); }
