@@ -16,6 +16,16 @@ git diff --exit-code -- lib/client.js
 
 `lib/client.js` 是随仓库分发的构建产物，修改客户端后应执行 `npm run build` 并一并提交。React 由 DSH 的模块表提供；测试所用 React 主版本须与支持的 DSH 一致。
 
+已在 Linux / WSL 安装兼容版本 DSH 时，可额外执行真实 CLI 集成检查：
+
+```bash
+npm run test:integration
+# 指定其他 CLI 可执行文件：
+DSH_TEST_CLI=/absolute/path/to/dsh npm run test:integration
+```
+
+该检查使用临时 `DSH_HOME`，运行真实监督进程、DSH CLI、生成的 overlay 和 HMAC 验证，再停止所属进程并回收临时 profile。它绕过 Windows/WSL 传输层；Windows localhost 转发仍需实机检查。
+
 CI 在 Node.js 24、26 的 Linux 环境中执行上述测试、打包检查及构建产物一致性检查。修改插件契约时，先读取运行版本的 dsh-doc 与升级指南，核对 `engines.dsh`、注入依赖和官方 API。
 
 ## 修改约定
