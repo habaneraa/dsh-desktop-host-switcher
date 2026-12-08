@@ -21,6 +21,11 @@ const server = http.createServer((request, response) => {
 server.listen(0, '127.0.0.1', () => {
   if (process.env.DSH_FIXTURE_MODE === 'slow') return;
   const line = `dsh web: http://127.0.0.1:${server.address().port}/?token=test-secret\n`;
+  if (process.env.DSH_FIXTURE_MODE === 'duplicate-token') {
+    process.stdout.write(`dsh web: http://127.0.0.1:${server.address().port}/?token=bad&token=bad2\n`);
+    setTimeout(() => process.stdout.write(line), 15);
+    return;
+  }
   process.stdout.write(line.slice(0, 18));
   setTimeout(() => process.stdout.write(line.slice(18)), 15);
 });

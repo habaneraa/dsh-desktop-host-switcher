@@ -2,7 +2,8 @@ export function launchUrl(value) {
   const url = new URL(value);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || Number(url.port) < 1 ||
       url.pathname !== '/' || url.username || url.password || url.hash ||
-      !url.searchParams.get('token') || [...url.searchParams.keys()].some(key => key !== 'token')) {
+      !url.searchParams.get('token') || url.searchParams.getAll('token').length !== 1 ||
+      [...url.searchParams.keys()].some(key => key !== 'token')) {
     throw new Error('DSH 未返回有效的本机认证入口。');
   }
   return url.href;

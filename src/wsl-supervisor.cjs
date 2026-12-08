@@ -25,7 +25,7 @@ function line(text, stdout) {
       try {
         const url = new URL(match[1]);
         if (url.port && url.searchParams.get('token') && url.pathname === '/' && !url.hash &&
-            [...url.searchParams.keys()].every(key => key === 'token')) {
+            url.searchParams.getAll('token').length === 1 && [...url.searchParams.keys()].every(key => key === 'token')) {
           ready = true; emit({ type: 'ready', url: url.href }); return;
         }
       } catch {}

@@ -36,7 +36,7 @@ test('launch settings accept one executable, not a shell command; URLs remain ex
   assert.equal(settingsOf({ command: '/home/a path/dsh' }).command, '/home/a path/dsh');
   for (const command of ['dsh web', '--help', 'x\ny', 'bin/dsh']) assert.throws(() => settingsOf({ command }));
   assert.equal(launchUrl('http://127.0.0.1:3456/?token=a'), 'http://127.0.0.1:3456/?token=a');
-  for (const url of ['https://evil.test/?token=x', 'http://127.0.0.1:3456/other?token=x', 'http://127.0.0.1:3456/', 'http://127.0.0.1:3456/?token=x&host=evil']) assert.throws(() => launchUrl(url));
+  for (const url of ['https://evil.test/?token=x', 'http://127.0.0.1:3456/other?token=x', 'http://127.0.0.1:3456/', 'http://127.0.0.1:3456/?token=x&host=evil', 'http://127.0.0.1:3456/?token=x&token=y']) assert.throws(() => launchUrl(url));
   assert.doesNotMatch(redact('http://127.0.0.1:1/?token=secret&auth=another'), /secret|another/);
 });
 
@@ -148,6 +148,14 @@ test('concurrent starts share one owned process; random-port login works and sta
   const started = JSON.parse(await fs.readFile(path.join(directory, 'started.json'), 'utf8'));
   assert.deepEqual(started.args, ['web', '--no-open', '--host', '127.0.0.1', '--port', '0']);
   await host.stop(); assert.equal(host.snapshot().phase, 'idle'); assert.throws(() => host.open());
+});
+
+test('supervisor ignores duplicate-token readiness URLs and accepts the following valid URL', async t => {
+  const { host } = await launcher(t, 'duplicate-token');
+  await host.start();
+  const url = new URL(host.open().url);
+  assert.deepEqual(url.searchParams.getAll('token'), ['test-secret']);
+  await host.stop();
 });
 
 test('saving during startup or running preserves the current target and uses new preferences on the next start', async t => {
