@@ -20,7 +20,7 @@
 
 客户端声明 `immediately: true`，确保没有额外入口点击时也会激活侧栏控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
 
-插件不安装或升级 DSH、Node、npm、WSL 发行版或其他插件；不修改两侧 DSH 配置、凭据、主题、会话、工作区；不提供模型工具、任意命令执行接口、文件桥或跨页面会话控制。插件自身的发行版、用户和启动命令偏好单独保存。
+插件不安装或升级 DSH、Node、npm、WSL 发行版或其他插件；两侧 DSH 的持久配置、凭据、主题、会话和工作区保持独立。所属 WSL 子进程通过临时 overlay 加载一个实例身份验证路由；临时文件以仅所选 Linux 用户可读的权限保存，随该进程的受控退出回收。插件自身的发行版、用户和启动命令偏好单独保存。
 
 ## 前置条件
 
@@ -42,10 +42,10 @@
    固定引导脚本通过 `getent passwd` 读取所选用户的默认 shell，以 `-ilc` 加载交互式登录环境，支持 rc 中的 nvm 等 PATH 初始化。Windows 端只收集存在的 Explorer、PowerShell 目录，以及 Windows PATH 或标准安装位置中存在的 VS Code CLI；在 profile 初始化后用 `wslpath -u` 转换，发行版内目录存在时追加到此进程 PATH，保留原有 Linux PATH 的优先级。profile 的 stdout 转向诊断通道，独立保留监督进程的 stdout 协议及 stdin EOF 清理。随后启动一个很小的 Linux Node 监督进程，由其以参数数组执行：
 
    ```text
-   dsh web --no-open --host 127.0.0.1 --port 0
+   dsh --profile web --patch <临时身份验证-overlay> --no-open --host 127.0.0.1 --port 0
    ```
 
-4. 后端从所启动进程的输出识别 DSH 原生认证入口，检查 URL 为 `http://127.0.0.1:<非零端口>/?token=...`，等待 Windows localhost 可达。当前探测只确认 HTTP 状态小于 500，不验证服务属于本次 WSL 实例；若 Windows 同端口已被其他服务占用，可能误判并把认证入口发给错误服务。0.2.0 审查已验证无关 404 服务可通过探测；Windows 端口冲突触发路径尚未实机验证，服务身份验证仍为已知风险；用户已确认保留该说明，按当前代码标记本地 `v0.2.0`，不代表该风险已修复。
+4. Linux 监督进程为本次启动生成独立的 256-bit 随机密钥与随机精确路由，将密钥嵌入 `0600` 的临时 Host 插件；父目录权限为 `0700`。该插件通过官方 `webServer.register` 注册匿名 GET 路由，只对规范的 256-bit nonce 返回 HMAC-SHA256，并要求响应禁用缓存。监督进程从 DSH 输出识别原生认证入口，检查 URL 为 `http://127.0.0.1:<非零端口>/?token=...` 且恰有一个 token，再通过私有 stdout 协议一次性返回入口与验证材料。Windows 使用每次重新生成的 nonce 校验响应，验证期间仅发送 nonce，身份验证成功后才允许容器取得认证 URL。普通错误端口上的 404、401、重定向、伪造或重放响应均不能使实例进入运行状态。同用户权限的恶意程序与透明转发属于宿主信任边界，见 [安全边界](../SECURITY.md)。
 5. 前端申请官方 lease/partition，先挂载 `about:blank#<lease>`，初始化完成后加载认证入口。登录 Cookie 由该隔离容器保存。
 6. 切换到本机后，WSL 页面和进程继续存在。再次选择 WSL 复用同一页面与进程，保留该页面自己的草稿和预览状态。
 7. 用户可以明确停止本插件启动的 WSL Host。退出 Desktop Host或卸载插件时同样回收它。不接管用户在其他终端启动的 DSH。

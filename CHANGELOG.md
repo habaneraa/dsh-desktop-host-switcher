@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-rc.1 — 2026-12-08
+
+Release candidate. DSH `^0.2.3-alpha.3` is required on both Windows and WSL. Target-version Windows Desktop acceptance remains on the release checklist.
 
 ### Fixed
 
+- Verify the launched WSL instance with a per-run nonce/HMAC challenge before exposing its login URL to the guest.
 - Reject launch URLs containing duplicate authentication token parameters in both parsers.
 - Restore hidden guest focus isolation with the React 19 boolean `inert` attribute.
 - Match the current Windows sidebar toggle marker when switching to WSL.
@@ -14,6 +17,7 @@
 - Update the transitive test dependency `ws` to `8.23.1` and use official npm tarball URLs.
 - Verify newly built release packages instead of reusing an existing archive.
 - Add Node.js 24 / 26 CI and document contribution, security and release checks.
+- Add an opt-in real DSH CLI integration test using an isolated temporary profile.
 
 ## 0.2.1
 
