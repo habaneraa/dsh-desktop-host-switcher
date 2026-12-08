@@ -21,6 +21,7 @@ jobs:
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y zsh
       - run: npm ci
+      - run: npm audit --registry=https://registry.npmjs.org --audit-level=high
       - run: npm test
       - run: npm run test:package
       - run: git diff --exit-code -- lib/client.js

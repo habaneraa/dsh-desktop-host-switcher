@@ -1,12 +1,12 @@
-# dsh-desktop-host-switcher 0.2.1 Spec
+# dsh-desktop-host-switcher 实现规格
 
-状态：实现规格。日期：2026-10-23。
+状态：实现规格。维护日期：2026-12-08。
 
 ## 目标
 
 在 Windows DSH Desktop 中，通过左上角标题栏控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
 
-包名：`dsh-desktop-host-switcher`。目标为 DeepSeek Harness Desktop；已按本机 `0.2.1-rc.2` 参考规范自查，容器 API 最初参考 `0.2.0-rc.2`，兼容性仍需真实运行确认。开发目录独立于 `dsh-wsl-native`，不修改原项目。
+包名：`dsh-desktop-host-switcher`。目标为 Windows DeepSeek Harness Desktop；当前 DSH 契约基线为 `0.2.3-alpha.3`，客户端使用宿主提供的 React 19。容器 API 最初参考 `0.2.0-rc.2`，目标版 Desktop 的真实容器与原生标题栏仍需实机验收。版本、依据与验证范围见 [维护审查](reference-audit.md)。
 
 ## 实现边界
 
@@ -16,7 +16,7 @@
 
 样式只在 Windows 主文档存在本插件时生效：展开侧栏时 Host 起点为 `48px`、菜单起点为 `128px`；`data-sidebar-collapsed=true` 时分别为 `84px` 和 `164px`。Host、打开的下拉面板和原生菜单容器以 120ms 的 left 过渡同步移动；减少动态效果时取消过渡。下拉面板的横向位置由 CSS 共享同一变量，并在窄窗口内保持边缘留白。规则随组件卸载移除，恢复上游原有菜单起点；不查询、搬移或改写菜单 shadow DOM、宿主列及其他插件节点。该几何依赖当前 Desktop 实现，升级后需复核。
 
-选中非 Desktop Host 时，组件通过自身 `data-host` 属性使外层 Desktop 侧栏开关和新会话按钮隐藏，Host 起点为 `12px`、菜单起点为 `92px`，不保留空位。隐藏依据是 Windows 主文档中 `data-window-drag` 行内的 `*_toggle` 按钮，以及同级后续的 `*_newSession` 按钮；匹配已安装侧栏 CSS Module 的逻辑类名后缀，不固定构建哈希。该 DOM 结构与类名依赖当前 Desktop 实现，升级需复核。CSS 不跨越 webview 文档，WSL 页面内自己的导航不受影响。切回本机或卸载组件即恢复原控件，不更改 Desktop 的侧栏收起状态。此规则按选中 Host 生效，启动和错误状态也保持隐藏。
+选中非 Desktop Host 时，组件通过自身 `data-host` 属性使外层 Desktop 侧栏开关和新会话按钮隐藏，Host 起点为 `12px`、菜单起点为 `92px`，不保留空位。隐藏依据是 Windows 主文档中的 `data-sidebar-toggle` 标记及 `*_newSession` 按钮；新会话按钮匹配已安装侧栏 CSS Module 的逻辑类名后缀。该标记与类名依赖当前 Desktop 实现，升级需复核。CSS 不跨越 webview 文档，WSL 页面内自己的导航不受影响。切回本机或卸载组件即恢复原控件，保留 Desktop 的侧栏收起状态。此规则按选中 Host 生效，启动和错误状态也保持隐藏。
 
 客户端声明 `immediately: true`，确保没有额外入口点击时也会激活侧栏控件。样式作为组件自己的 React 节点挂载，卸载即移除。包导出双语 `meta.title`、`meta.description` 和原创 SVG 图标；外层控件通过 DSH locale 服务及主题别名渲染，不改变 WSL 页面的语言或主题。
 
@@ -103,7 +103,7 @@
 
 ## WSL 侧依赖
 
-不需要在 WSL 安装本插件。完整 WSL Web UI 使用自己的原生文件接口、预览和系统打开功能。DSH `0.2.1-rc.2` 已有 Windows 文件关联查询、WSL 路径经 `wslpath -w` 和 Explorer 打开的实现；本插件仅补充所属进程查找这些工具的环境，不增加文件桥。Office 预览依赖 WSL DSH 自身的转换能力。原生 Desktop 目录选择器等 preload 功能不会自动传入 Web 容器。
+WSL 侧由独立安装的 DSH 提供完整 Web UI、文件接口、预览和系统打开功能。插件补充所属进程查找 Windows 工具的环境；Windows 文件关联与 WSL 路径打开能力取决于所用 DSH 版本和系统环境。Office 预览依赖 WSL DSH 自身的转换能力。原生 Desktop 目录选择器等 preload 功能由外层宿主提供。
 
 原 DSH 的目录应用列表在 Linux 下仍选择 `xdg-open`。独立插件 `dsh-wsl-directory-opener` 通过官方槽位与 Session API 提供 Explorer 单按钮；切换器不再分发 DSH 后端源码补丁。
 
@@ -140,4 +140,4 @@ test/                  生命周期、认证边界及隔离容器验证
 
 - 相邻项目 `dsh-wsl-native` 的 Desktop 容器技术；该项目为 MIT 许可，保留第三方声明。
 - 上游固定源码：`deepseek-ai/deepseek-harness@639ed015397290b3745d163aafe02ffee4aa3f84` 的 `apps/desktop/src/browser-guests.ts`、`preload-app.ts`、`packages/client/ui-layout/src/client/index.ts`。
-- 本机 `.dsh-plugin-reference` 内 `cordis-plugin-development` skill 及 Host/UI/实践/验证参考，详见 `reference-audit.md`。
+- 当前运行安装随附的 `dsh-doc`、升级索引、Connection 源码及 Sidebar 结构；具体依据与版本见 [维护审查](reference-audit.md)。

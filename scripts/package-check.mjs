@@ -47,6 +47,9 @@ try {
   await fs.access(path.join(packageRoot, 'docs/spec.md'));
   await fs.access(path.join(packageRoot, 'LICENSE'));
   await fs.access(path.join(packageRoot, 'THIRD_PARTY_NOTICES.md'));
+  for (const document of ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md']) {
+    await fs.access(path.join(packageRoot, document));
+  }
   assert.equal(await fs.stat(path.join(packageRoot, 'node_modules')).catch(() => null), null);
   assert.equal(await fs.stat(path.join(packageRoot, '.test-output')).catch(() => null), null);
   let client;

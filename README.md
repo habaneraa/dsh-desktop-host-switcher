@@ -2,53 +2,77 @@
 
 在 Windows DSH Desktop 的左上角标题栏切换本机 DSH 与 WSL DSH 界面。
 
-Windows/WSL 两个 DSH 实例同时运行，两侧的工作区、会话、配置保持独立，互不影响。
-
-本插件不会影响 Windows 与 WSL 两侧的任何 DSH 数据，不会试图同步您的配置或会话。轻量丝滑，代码量 < 1000 行，无副作用。
+Windows 与 WSL 两个实例可以同时运行，各自保留工作区、会话和配置。插件管理自身的启动偏好与所属 WSL 进程；切回本机后，WSL 页面和进程继续运行。
 
 ## 工作原理
 
 ![一个桌面入口，两套独立 DSH：本机与 WSL 可同时运行，WSL 使用单独安装的 DSH 启动 dsh web，两侧配置与会话数据相互独立](docs/architecture.svg)
 
-两端可同时运行，在桌面端标题栏切换显示；切回本机不会停止 WSL 服务。WSL 内需单独安装 Linux Node.js 和 DSH，首次选择 WSL 时由插件自动启动 `dsh web`。
+WSL 内需单独安装 Linux Node.js 和 DSH。首次选择 WSL 时，插件通过所选 Linux 用户的交互式登录 shell 启动 `dsh web`，再使用 Desktop 官方 `browser.acquire/release` 隔离容器显示完整页面。
 
-![](docs/preview.png)
+![Host 切换菜单](docs/preview.png)
 
-## 本插件所依赖的环境说明
+## 环境与兼容性
 
-- Windows DSH Desktop 提供 `browser.acquire/release`；当前基线为 `0.2.1-rc.2`。
-- WSL 2 已安装 Linux Node.js 和 DSH，默认 Bash / Zsh 的交互式登录环境可以找到它们。
-- Windows 能通过 localhost 转发访问 WSL 服务。
+- Windows DSH Desktop 提供 `browser.acquire/release` 浏览器容器。
+- 插件的 DSH 版本范围为 `^0.2.3-alpha.3`，客户端测试使用 React `19.3.1`。安装较早版本 Desktop 的用户应先升级。
+- WSL 2 中已安装 Linux Node.js 和 DSH，Bash / Zsh 的交互式登录环境可以找到它们；也可在启动设置中填写 DSH 的绝对可执行文件路径。
+- Windows 可通过 localhost 转发访问 WSL 服务。
+- Node.js 需同时满足所用 DSH 的运行要求与本插件的 `engines.node`。具体版本及实机验收范围见 [维护审查](docs/reference-audit.md)。
 
-## 安装方式
+当前版本已通过源码契约核对与自动测试。当前 DSH Desktop / WSL 的完整联调、标题栏几何、明暗主题与插件元数据的实际显示仍列为发布验收项，见 [贡献与发布检查](CONTRIBUTING.md)。
 
-本插件只安装在 Windows 侧，WSL 不需要安装本切换器。可通过 DSH 内置的插件管理器直接输入 `github:habaneraa/dsh-desktop-host-switcher` 安装。
+## 安装
 
-在 Windows PowerShell 中通过打包安装到 **desktop profile**：
+插件安装在 Windows 侧的 `desktop` profile 中；WSL 侧只需安装 DSH。
 
-```powershell
-$cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add 'dsh-desktop-host-switcher-0.2.1.tgz'
+在 Windows DSH 的插件管理器中添加：
+
+```text
+github:habaneraa/dsh-desktop-host-switcher
 ```
 
-也可以通过 DSH CLI 从 GitHub 安装到 **desktop profile**：
+也可使用 Windows 上的 DSH CLI：
 
-```bash
+```powershell
 dsh plugin --profile desktop add github:habaneraa/dsh-desktop-host-switcher
 ```
 
-## Windows 文件浏览器打开会话目录
+本地构建后，将生成的 `.tgz` 路径传给同一命令：
 
-WSL 页面内，独立 Explorer 目录按钮由新插件 `dsh-wsl-directory-opener` 提供。
+```powershell
+dsh plugin --profile desktop add ./dsh-desktop-host-switcher-0.2.1.tgz
+```
+
+仅使用 Desktop 内置 CLI 时，其常见入口为 `$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`。
+
+## 使用
+
+1. 点击标题栏 Host 按钮，选择 WSL。
+2. 在启动设置中选择发行版、Linux 用户和 DSH 可执行文件。版本检查通过后，可启用启动时使用 WSL。
+3. 切换回本机可保留 WSL 页面；菜单中的停止操作用于结束本插件启动的 WSL Host。
+4. 运行中保存设置会影响下次启动，当前实例保持原目标。
+
+WSL 页面中的独立 Explorer 目录按钮由 `dsh-wsl-directory-opener` 提供。
 
 ## 开发与验证
 
+在 Linux / WSL 环境中安装 Node.js 和 Zsh 后执行：
+
 ```bash
 npm ci
-npm run build
-npm run check
 npm test
-npm pack --pack-destination dist
 npm run test:package
 ```
 
+`test:package` 自动构建、检查语法、打包当前源码并验证包内容；临时包会自动清理。生成可分发的包：
+
+```bash
+npm pack
+```
+
+详见 [实现规格](docs/spec.md)、[贡献与发布检查](CONTRIBUTING.md)及 [安全边界](SECURITY.md)。
+
+## 许可证
+
+[MIT](LICENSE)，参考项目声明见 [第三方声明](THIRD_PARTY_NOTICES.md)。
