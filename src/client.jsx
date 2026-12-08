@@ -207,7 +207,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
         </form>}
         </section>
       </div>}
-      {(remote || model.entry) && <section className="dsh-host-switcher-surface" aria-label={t('surface')} aria-hidden={!remote} inert={!remote ? '' : undefined}
+      {(remote || model.entry) && <section className="dsh-host-switcher-surface" aria-label={t('surface')} aria-hidden={!remote} inert={!remote}
         style={{ visibility: remote ? 'visible' : 'hidden', pointerEvents: remote ? 'auto' : 'none' }}>
         <div className="dsh-host-switcher-body">
           {model.entry && <GuestView model={model} entry={model.entry} bridge={bridge} t={t} />}

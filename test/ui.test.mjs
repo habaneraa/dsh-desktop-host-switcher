@@ -18,7 +18,7 @@ await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, pl
 const { HostSwitcher, apply } = await import(pathToFileURL(output));
 
 async function mount(t, fail = false, locale = 'zh', checkInstallation = async () => ({ installed: true, version: '0.2.1-rc.2' })) {
-  const dom = new JSDOM('<html data-windows-titlebar><body><div id="frame"><aside><div data-window-drag><button id="sidebar-toggle" class="fixture_iconButton fixture_toggle">Sidebar</button></div><button id="new-session" class="fixture_newSession">New session</button></aside><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
+  const dom = new JSDOM('<html data-windows-titlebar><body><div id="frame"><aside><button id="sidebar-toggle" data-sidebar-toggle class="fixture_iconButton fixture_toggle">Sidebar</button><button id="new-session" class="fixture_newSession">New session</button></aside><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
   const saved = Object.fromEntries(['window', 'document', 'location', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, location: dom.window.location, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
@@ -73,6 +73,7 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(document.querySelector('[role="dialog"]').getAttribute('aria-label'), '切换 Host');
   await ui.click('.dsh-host-switcher-choice:nth-of-type(2)');
   assert.equal(ui.model.viewPhase, 'ready'); assert.equal(ui.loads(), 1);
+  assert.equal(document.querySelector('.dsh-host-switcher-surface').hasAttribute('inert'), false);
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
   assert.equal(document.querySelector('.dsh-host-switcher-layer').dataset.popoverOpen, '');
   assert.equal(document.querySelector('.dsh-host-switcher-layer').getAttribute('popover'), 'manual');
@@ -82,6 +83,7 @@ test('React controls switch complete surfaces and retain the guest without mutat
   assert.equal(document.querySelector('.dsh-host-switcher-bar'), null);
   assert.equal(trigger.title, 'WSL');
   await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-choice:nth-of-type(1)');
+  assert.equal(document.querySelector('.dsh-host-switcher-surface').hasAttribute('inert'), true);
   assert.equal(document.getElementById('local').hasAttribute('inert'), false);
   assert.equal(document.getElementById('preexisting').hasAttribute('inert'), true);
   assert.equal(document.querySelector('textarea').value, 'local draft');

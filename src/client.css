@@ -3,8 +3,8 @@ html[data-windows-titlebar]:root:has(.dsh-host-switcher) { --dsh-host-switcher-l
 html[data-windows-titlebar]:root:has(.dsh-host-switcher):has([data-sidebar-collapsed='true']) { --dsh-host-switcher-left: 84px; --dsh-windows-menu-start: 164px; }
 /* 非 Desktop Host 不显示外层 Desktop 的侧栏开关和新建会话控件。 */
 html[data-windows-titlebar]:root:has(.dsh-host-switcher):has(.dsh-host-switcher[data-host]:not([data-host='local'])) { --dsh-host-switcher-left: 12px; --dsh-windows-menu-start: 92px; }
-html[data-windows-titlebar]:root:has(.dsh-host-switcher):has(.dsh-host-switcher[data-host]:not([data-host='local'])) [data-window-drag] > button[class$='_toggle'],
-html[data-windows-titlebar]:root:has(.dsh-host-switcher):has(.dsh-host-switcher[data-host]:not([data-host='local'])) [data-window-drag] ~ button[class$='_newSession'] { display: none; }
+html[data-windows-titlebar]:root:has(.dsh-host-switcher):has(.dsh-host-switcher[data-host]:not([data-host='local'])) [data-sidebar-toggle],
+html[data-windows-titlebar]:root:has(.dsh-host-switcher):has(.dsh-host-switcher[data-host]:not([data-host='local'])) button[class$='_newSession'] { display: none; }
 html[data-windows-titlebar]:root:has(.dsh-host-switcher) [data-windows-menu] { transition: left 120ms ease; }
 .dsh-host-switcher {
   display: flex; align-items: center; flex-shrink: 0; width: 100%; min-width: 0;
