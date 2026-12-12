@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-rc.2 — 2026-12-13
+
+- Accept DSH `>=0.3.0-rc.1` with no upper bound, including later prereleases under DSH's version rules.
+- Return to the local view when another client stops or replaces the WSL instance. Detach failed guests before reconnecting.
+- Require a successful installation check for the current target before saving WSL as the default.
+
 ## 0.3.0-rc.1 — 2026-12-08
 
 Release candidate. DSH `^0.2.3-alpha.3` is required on both Windows and WSL. Target-version Windows Desktop acceptance remains on the release checklist.
