@@ -121,6 +121,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
   const currentSettingsKey = draft && targetKey(draft);
   const canUseWslAsDefault = state?.supported && installation?.settingsKey === currentSettingsKey &&
     installation.phase === 'installed' && typeof installation.version === 'string' && installation.version.length > 0;
+  const saveDisabled = saving || (draft?.defaultHost && !canUseWslAsDefault);
   const chooseWsl = () => { setExpanded(false); void model.wsl(); };
   const toggleMenu = () => { setExpanded(value => !value); void model.refresh().catch(() => {}); };
   const settings = async () => {
@@ -131,7 +132,9 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
     catch (error) { setSettingsError(error.message); }
   };
   const save = async event => {
-    event.preventDefault(); setSaving(true); setSettingsError(null);
+    event.preventDefault();
+    if (saveDisabled) return;
+    setSaving(true); setSettingsError(null);
     try {
       await model.configure({ ...draft, command: draft.command || 'dsh' });
       setEditing(false); setDraft(null); setNotice('saved');
@@ -182,7 +185,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
           {!editing && (notice || pendingTarget) && <p className="dsh-host-switcher-saved" role="status"><SmallIcon name="check" />{t(notice || 'settingsUpdated')}</p>}
         {editing && draft && <form id={PANEL + '-settings'} className="dsh-host-switcher-settings" onSubmit={save}>
           <div className="dsh-host-switcher-default-row">
-            <span>{t('defaultHost')}<HelpTip id={PANEL + '-default-help'} label={t('defaultHostInfo')}>{t(canUseWslAsDefault || draft.defaultHost ? 'defaultHostHelp' : 'defaultHostUnavailable')}</HelpTip></span>
+            <span>{t('defaultHost')}<HelpTip id={PANEL + '-default-help'} label={t('defaultHostInfo')}>{t(canUseWslAsDefault ? 'defaultHostHelp' : 'defaultHostUnavailable')}</HelpTip></span>
             <button className="dsh-host-switcher-switch" type="button" role="switch" aria-label={t('defaultHost')}
               aria-checked={draft.defaultHost === true} disabled={(!canUseWslAsDefault && !draft.defaultHost) || saving}
               onClick={() => setDraft({ ...draft, defaultHost: !draft.defaultHost })}>
@@ -202,7 +205,7 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
           {settingsError && <p className="dsh-host-switcher-error" role="alert">{settingsError}</p>}
           <div className="dsh-host-switcher-settings-actions">
             <button type="button" disabled={saving} onClick={() => { setEditing(false); setDraft(null); setSettingsError(null); settingsToggle.current?.focus(); }}>{t('discard')}</button>
-            <button className="dsh-host-switcher-primary" type="submit" disabled={saving}>{t(saving ? 'saving' : 'save')}</button>
+            <button className="dsh-host-switcher-primary" type="submit" disabled={saveDisabled}>{t(saving ? 'saving' : 'save')}</button>
           </div>
         </form>}
         </section>

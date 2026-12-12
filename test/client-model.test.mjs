@@ -26,6 +26,25 @@ test('boot only reads state; local/WSL switches reuse the existing guest and per
   assert.deepEqual(calls, ['status', 'start', 'status']);
 });
 
+test('a Host stopped or replaced elsewhere returns the guest to local instead of hanging at startup', async t => {
+  const { model, setState } = setup(t);
+  for (const next of [idle(), { ...idle(), phase: 'running', instanceId: 'two' }]) {
+    await model.wsl(); model.viewReady(model.entry);
+    setState(next); await model.refresh();
+    assert.equal(model.entry, null); assert.equal(model.selected, 'local');
+  }
+});
+
+test('reconnecting drops the failed guest before waiting for a new status', async t => {
+  const { model } = setup(t);
+  await model.wsl(); const old = model.entry;
+  model.viewError(old, new Error('failed'));
+  const retry = model.wsl();
+  model.viewReady(old);
+  assert.equal(model.entry, null); assert.equal(model.viewPhase, 'starting');
+  await retry; assert.ok(model.entry); assert.notEqual(model.entry, old);
+});
+
 test('returning local during startup leaves the process running without reopening its UI', async t => {
   let finish;
   const { model, setState } = setup(t, { start: () => new Promise(resolve => { finish = resolve; }) });

@@ -354,6 +354,22 @@ test('startup and stop operations leave startup settings editable', async t => {
   }
 });
 
+test('a changed default target must pass its own installation check or be switched off', async t => {
+  const ui = await mount(t, false, 'zh', async ({ distro }) => ({ installed: !!distro, version: distro ? '0.3.0-rc.1' : null }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await ui.click('.dsh-host-switcher-trigger'); await ui.click('.dsh-host-switcher-settings-toggle');
+  await act(async () => t.mock.timers.tick(400));
+  await ui.click('[role="switch"]');
+  const save = document.querySelector('button[type="submit"]');
+  assert.equal(save.disabled, false);
+  const distro = document.querySelector('select[name="distro"]');
+  await act(async () => { distro.value = ''; distro.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  assert.equal(save.disabled, true);
+  await act(async () => t.mock.timers.tick(400));
+  assert.equal(save.disabled, true);
+  await ui.click('[role="switch"]'); assert.equal(save.disabled, false);
+});
+
 test('changing the draft discards an old installation response and distinguishes missing DSH from check failures', async t => {
   let finish;
   const inspected = [];

@@ -13,7 +13,10 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
       const operation = api('status').then(state => {
         if (disposed || epoch !== statusEpoch) return model.state || state;
         model.state = state;
-        if (model.entry && state.instanceId !== model.entry.instanceId) { model.entry = null; model.viewPhase = 'idle'; }
+        if (model.entry && state.instanceId !== model.entry.instanceId) {
+          model.entry = null; model.viewPhase = 'idle';
+          if (!model.busy && !state.error) model.selected = 'local';
+        }
         if (state.phase === 'error' || state.error) model.error = state.error;
         model.emit(); schedule();
         if (!autoStartChecked) {
@@ -32,6 +35,7 @@ export function createClientModel(api, { setTimer = setTimeout, clearTimer = cle
       const current = ++revision;
       model.selected = 'wsl'; model.error = null;
       if (model.entry && model.viewPhase !== 'error') { model.emit(); return; }
+      model.entry = null;
       model.busy = true; model.operation = 'start'; model.viewPhase = 'starting'; model.emit();
       try {
         const initial = model.state?.phase === 'running' ? model.state : await api('start');
