@@ -57,3 +57,5 @@ npm run test:package -- ./dsh-desktop-host-switcher-<version>.tgz
 ```
 
 核对 README、实现规格、维护审查与变更日志后再标记版本、创建 tag 和发布。推送、发布、修改用户 profile 与升级用户 Desktop 由维护者明确执行。
+
+正式版由 `.github/workflows/publish.yml` 发布。npm Trusted Publisher 选择 GitHub Actions，仓库为 `habaneraa/dsh-desktop-host-switcher`，工作流文件名为 `publish.yml`，Environment 留空，允许 `npm publish`。推送与包版本一致的 `vX.Y.Z` 标签后，工作流测试并打包，发布任务使用 OIDC 将验证过的压缩包发布到 `latest`。预发布标签不会触发此流程。

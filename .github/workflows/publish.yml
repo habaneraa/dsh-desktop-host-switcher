@@ -1,0 +1,50 @@
+name: Publish to npm
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Match the release tag to the package version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm pack
+      - run: git diff --exit-code -- lib/client.js
+      - run: npm run test:package -- ./dsh-desktop-host-switcher-*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: dsh-desktop-host-switcher-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: npm-package
+      - run: npm publish ./dsh-desktop-host-switcher-*.tgz --access public --tag latest --registry=https://registry.npmjs.org
