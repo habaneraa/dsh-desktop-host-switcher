@@ -2,7 +2,7 @@
 
 在 Windows DSH Desktop 的左上角标题栏切换本机 DSH 与 WSL DSH 界面。
 
-当前版本为 `0.3.0-rc.2`，供开源预发布与实机验收使用。
+当前正式版：`0.3.0`。
 
 Windows 与 WSL 两个实例可以同时运行，各自保留工作区、会话和配置。插件管理自身的启动偏好与所属 WSL 进程；切回本机后，WSL 页面和进程继续运行。
 
@@ -22,7 +22,7 @@ WSL 内需单独安装 Linux Node.js 和 DSH。首次选择 WSL 时，插件通�
 - Windows 可通过 localhost 转发访问 WSL 服务。
 - Node.js 需同时满足所用 DSH 的运行要求与本插件的 `engines.node`。具体版本及实机验收范围见 [维护审查](docs/reference-audit.md)。
 
-当前版本已通过源码契约核对与自动测试。当前 DSH Desktop / WSL 的完整联调、标题栏几何、明暗主题与插件元数据的实际显示仍列为发布验收项，见 [贡献与发布检查](CONTRIBUTING.md)。
+当前版本已通过自动测试和维护者的 DSH 安装实测。详细检查项见 [贡献与发布检查](CONTRIBUTING.md)。
 
 ## 安装
 
@@ -31,20 +31,20 @@ WSL 内需单独安装 Linux Node.js 和 DSH。首次选择 WSL 时，插件通�
 在 Windows DSH 的插件管理器中添加：
 
 ```text
-github:habaneraa/dsh-desktop-host-switcher
+dsh-desktop-host-switcher
 ```
 
 也可使用 Windows Desktop 内置的 CLI，在 PowerShell 中执行：
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add github:habaneraa/dsh-desktop-host-switcher
+& $cli plugin --profile desktop add dsh-desktop-host-switcher
 ```
 
 本地构建后，将生成的 `.tgz` 路径传给同一命令：
 
 ```powershell
-& $cli plugin --profile desktop add ./dsh-desktop-host-switcher-0.3.0-rc.2.tgz
+& $cli plugin --profile desktop add ./dsh-desktop-host-switcher-0.3.0.tgz
 ```
 
 自定义安装位置需相应调整 `$cli`。`desktop` 是 Electron 专用 profile，使用 Desktop 自带的 CLI 管理。

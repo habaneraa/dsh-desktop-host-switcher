@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-14
+
+- Promote the tested `0.3.0-rc.2` plugin to stable with no runtime changes.
+- Support installation from npm as `dsh-desktop-host-switcher`.
+
 ## 0.3.0-rc.2 — 2026-12-13
 
 - Accept DSH `>=0.3.0-rc.1` with no upper bound, including later prereleases under DSH's version rules.

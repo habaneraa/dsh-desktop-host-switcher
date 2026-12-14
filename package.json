@@ -1,6 +1,7 @@
 {
   "name": "dsh-desktop-host-switcher",
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0",
+  "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
   "description": "Switch between the local DSH Desktop and an automatically started WSL DSH Web host",
   "repository": { "type": "git", "url": "git+https://github.com/habaneraa/dsh-desktop-host-switcher.git" },
   "bugs": { "url": "https://github.com/habaneraa/dsh-desktop-host-switcher/issues" },

@@ -6,7 +6,7 @@
 
 在 Windows DSH Desktop 中，通过左上角标题栏控件，在 Desktop 自带的本机界面与本机 WSL 内的完整 DSH Web 界面之间切换。用户自行在 WSL 安装和配置 DSH；插件只启动已安装的 DSH、取得随机端口的认证入口并显示页面。
 
-包名：`dsh-desktop-host-switcher`。目标为 Windows DeepSeek Harness Desktop；当前 DSH 契约基线为 `0.3.0-rc.1`，版本声明无上限，客户端使用宿主提供的 React 19。目标版 Desktop 的真实容器与原生标题栏仍需实机验收。版本、依据与验证范围见 [维护审查](reference-audit.md)。
+包名：`dsh-desktop-host-switcher`。目标为 Windows DeepSeek Harness Desktop；当前 DSH 契约基线为 `0.3.0-rc.1`，版本声明无上限，客户端使用宿主提供的 React 19。版本、依据与验证范围见 [维护审查](reference-audit.md)。
 
 ## 实现边界
 
