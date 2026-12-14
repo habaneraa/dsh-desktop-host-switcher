@@ -1,4 +1,4 @@
-# dsh-desktop-host-switcher
+# @habaneraa/dsh-desktop-host-switcher
 
 在 Windows DSH Desktop 的左上角标题栏切换本机 DSH 与 WSL DSH 界面。
 
@@ -28,23 +28,23 @@ WSL 内需单独安装 Linux Node.js 和 DSH。首次选择 WSL 时，插件通�
 
 插件安装在 Windows 侧的 `desktop` profile 中；WSL 侧只需安装 DSH。
 
-在 Windows DSH 的插件管理器中添加：
+在 Windows DSH 的插件管理器中输入 [npm 包名](https://www.npmjs.com/package/@habaneraa/dsh-desktop-host-switcher)：
 
 ```text
-dsh-desktop-host-switcher
+@habaneraa/dsh-desktop-host-switcher
 ```
 
 也可使用 Windows Desktop 内置的 CLI，在 PowerShell 中执行：
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-& $cli plugin --profile desktop add dsh-desktop-host-switcher
+& $cli plugin --profile desktop add '@habaneraa/dsh-desktop-host-switcher'
 ```
 
 本地构建后，将生成的 `.tgz` 路径传给同一命令：
 
 ```powershell
-& $cli plugin --profile desktop add ./dsh-desktop-host-switcher-0.3.0.tgz
+& $cli plugin --profile desktop add ./habaneraa-dsh-desktop-host-switcher-0.3.0.tgz
 ```
 
 自定义安装位置需相应调整 `$cli`。`desktop` 是 Electron 专用 profile，使用 Desktop 自带的 CLI 管理。

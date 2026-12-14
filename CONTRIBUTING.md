@@ -53,7 +53,7 @@ CI 在 Node.js 24、26 的 Linux 环境中执行上述测试、打包检查及�
 
 ```bash
 npm pack
-npm run test:package -- ./dsh-desktop-host-switcher-<version>.tgz
+npm run test:package -- ./habaneraa-dsh-desktop-host-switcher-<version>.tgz
 ```
 
 核对 README、实现规格、维护审查与变更日志后再标记版本、创建 tag 和发布。推送、发布、修改用户 profile 与升级用户 Desktop 由维护者明确执行。

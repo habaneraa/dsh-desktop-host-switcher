@@ -2,8 +2,8 @@
 
 ## 0.3.0 — 2026-12-14
 
-- Promote the tested `0.3.0-rc.2` plugin to stable with no runtime changes.
-- Support installation from npm as `dsh-desktop-host-switcher`.
+- Promote the tested `0.3.0-rc.2` plugin to stable.
+- Publish as `@habaneraa/dsh-desktop-host-switcher`, preserving existing settings and RPC paths.
 
 ## 0.3.0-rc.2 — 2026-12-13
 

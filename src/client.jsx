@@ -6,7 +6,7 @@ import { LOCALE, dictionaries, translate } from './locale.mjs';
 
 const PANEL = 'dsh-desktop-host-switcher';
 const targetKey = settings => JSON.stringify([settings.distro, settings.user, settings.command || 'dsh']);
-export const name = PANEL + '-client';
+export const name = '@habaneraa/' + PANEL + '-client';
 export const inject = ['connection', 'slots', 'locale'];
 
 function MonitorIcon({ linux = false }) {

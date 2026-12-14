@@ -1,5 +1,5 @@
 {
-  "name": "dsh-desktop-host-switcher",
+  "name": "@habaneraa/dsh-desktop-host-switcher",
   "version": "0.3.0",
   "publishConfig": { "registry": "https://registry.npmjs.org/", "access": "public" },
   "description": "Switch between the local DSH Desktop and an automatically started WSL DSH Web host",
