@@ -1,8 +1,15 @@
 # 维护审查
 
-日期：2026-12-13。当前行为见 [实现规格](spec.md)。
+日期：2026-12-14。当前行为见 [实现规格](spec.md)。
 
-## 0.3.0-rc.2 验证记录
+## 0.3.0 正式版（2026-12-14）
+
+- 维护者确认候选版已在 DSH 安装实测。正式版将 npm 包名与模块加载标识迁移至 `@habaneraa/dsh-desktop-host-switcher`，沿用原设置目录和 RPC 路径。
+- 迁移后在 Linux Node.js `24.19.0`、DSH `0.3.0-rc.1` 下通过 60 项自动测试、1 项真实 DSH 集成测试和分发包检查。npm 依赖审计报告为零漏洞。
+- [正式包](https://www.npmjs.com/package/@habaneraa/dsh-desktop-host-switcher/v/0.3.0) 由维护者账号通过 npm CLI 发布。按包名从官方源下载的压缩包与测试包逐字节一致，Host 入口及 Client 加载检查通过。旧无作用域包已撤销。
+- [发布提交的 GitHub CI](https://github.com/habaneraa/dsh-desktop-host-switcher/actions/runs/49317298764) 通过。已配置 npm Trusted Publishing，后续正式版按[发布检查](../CONTRIBUTING.md#发布检查)推送版本标签。
+
+## 0.3.0-rc.2 验证记录（2026-12-13）
 
 - Linux DSH Runtime、Windows Desktop 及其内置 CLI 均为 `0.3.0-rc.1`。`engines.dsh` 改为 `>=0.3.0-rc.1`，按 DSH 包含预发布版的规则验证了当前 RC、正式版、后续次版本和主版本的匹配结果。
 - 核对升级索引 `v0.2.3-alpha.3`、`v0.2.3-alpha.4` 和 `v0.3.0-alpha.1`。插件使用 `shell.overlay` 和浏览器容器；未使用变更涉及的原生文件操作、Desktop 更新通道、会话面板、Agent、模型、工具执行或消息撤回接口。核对了目标版的预加载桥、官方浏览器容器参数与侧栏标记。
