@@ -18,7 +18,7 @@ await build({ entryPoints: ['src/client.jsx'], outfile: output, bundle: true, pl
 const { HostSwitcher, apply } = await import(pathToFileURL(output));
 
 async function mount(t, fail = false, locale = 'zh', checkInstallation = async () => ({ installed: true, version: '0.2.1-rc.2' })) {
-  const dom = new JSDOM('<html data-windows-titlebar><body><div id="frame"><aside><button id="sidebar-toggle" data-sidebar-toggle class="fixture_iconButton fixture_toggle">Sidebar</button><button id="new-session" class="fixture_newSession">New session</button></aside><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
+  const dom = new JSDOM('<html data-platform="win32" data-windows-titlebar><body><div id="frame"><aside><button id="sidebar-toggle" data-sidebar-toggle class="fixture_iconButton fixture_toggle">Sidebar</button><button id="new-session" class="fixture_newSession">New session</button></aside><div id="local"><textarea>local draft</textarea></div><div id="preexisting" inert></div><footer><button id="settings">Settings</button></footer><div data-shell-overlay><div id="root"></div></div></div></body></html>', { url: 'dsh-app://app' });
   const saved = Object.fromEntries(['window', 'document', 'location', 'navigator', 'HTMLElement', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document, location: dom.window.location, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const { createRoot } = await import('react-dom/client');
@@ -191,7 +191,7 @@ test('sidebar collapse keeps the full titlebar button and its accessible label',
   assert.equal(window.getComputedStyle(document.documentElement).getPropertyValue('--dsh-windows-menu-start'), '128px');
   assert.equal(trigger.querySelector('.dsh-host-switcher-chevron'), null);
   assert.equal(trigger.querySelector('.dsh-host-switcher-dot'), null);
-  assert.equal(window.getComputedStyle(trigger).borderTopWidth, '');
+  assert.equal(window.getComputedStyle(trigger).borderStyle, 'none');
 });
 
 test('remote Hosts hide Desktop navigation during startup, running and failure, and returning local restores the saved sidebar layout', async t => {
