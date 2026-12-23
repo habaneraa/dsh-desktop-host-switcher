@@ -232,7 +232,9 @@ export function HostSwitcher({ model, bridge, t = translate() }) {
 
 export function apply(ctx) {
   const bridge = window.dshDesktop?.browser;
-  if (location.origin !== 'dsh-app://app' || !document.documentElement.hasAttribute('data-windows-titlebar') || !bridge?.acquire || !bridge?.release) return;
+  const root = document.documentElement;
+  if (location.origin !== 'dsh-app://app' || root.dataset.platform !== 'win32' ||
+      !root.hasAttribute('data-windows-titlebar') || !bridge?.acquire || !bridge?.release) return;
   const api = async (endpoint, payload = {}) => {
     const result = await ctx.connection.rpc.call('/api', `${PANEL}/${endpoint}`, payload);
     if (!result.ok) throw new Error(result.error?.message || ctx.locale.bind(LOCALE)('requestFailed'));

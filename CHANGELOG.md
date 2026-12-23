@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-23
+
+- Keep the switcher exclusive to Windows Desktop when DSH 0.4 shares the title bar marker with Linux. Retain DSH 0.3 support.
+
 ## 0.3.0 — 2026-12-14
 
 - Promote the tested `0.3.0-rc.2` plugin to stable.
